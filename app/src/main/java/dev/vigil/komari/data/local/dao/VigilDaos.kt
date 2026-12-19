@@ -53,8 +53,8 @@ interface PanelDao {
     @Query("UPDATE panels SET last_synced_at_ms = :syncedAtMs WHERE id = :id")
     suspend fun updateLastSynced(id: Long, syncedAtMs: Long)
 
-    @Query("UPDATE panels SET encrypted_credential = '' WHERE id = :id")
-    suspend fun clearCredential(id: Long)
+    @Query("UPDATE panels SET encrypted_credential = '' WHERE id = :id AND encrypted_credential = :expected")
+    suspend fun clearCredentialIfUnchanged(id: Long, expected: String)
 
     @Query("DELETE FROM panels WHERE id = :id")
     suspend fun deletePanel(id: Long)

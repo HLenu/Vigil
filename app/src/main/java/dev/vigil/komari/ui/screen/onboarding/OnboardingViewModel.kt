@@ -18,16 +18,18 @@ class OnboardingViewModel(
 ) {
 
     override fun onEvent(event: OnboardingContract.Event) {
+        if (currentState.isLoading) return
         when (event) {
-            is OnboardingContract.Event.UrlChanged -> setState { copy(urlInput = event.value, errorMessage = null) }
+            is OnboardingContract.Event.UrlChanged -> changeUrl(event.value)
             is OnboardingContract.Event.ClipboardDetected -> {
                 if (currentState.urlInput.isBlank()) {
-                    setState { copy(clipboardUrl = event.url) }
+                    val url = PanelRepositoryImpl.normalizeUrl(event.url.orEmpty())
+                    if (url.startsWith("https://")) setState { copy(clipboardUrl = url) }
                 }
             }
             OnboardingContract.Event.UseClipboardUrl -> {
                 val url = currentState.clipboardUrl ?: return
-                setState { copy(urlInput = url, clipboardUrl = null, errorMessage = null) }
+                changeUrl(url)
             }
             OnboardingContract.Event.ProbeClicked -> runProbe()
             is OnboardingContract.Event.AuthTypeSelected -> {
@@ -58,12 +60,20 @@ class OnboardingViewModel(
             is OnboardingContract.Event.AlertHighLoadToggled -> setState { copy(alertHighLoadEnabled = event.enabled) }
             is OnboardingContract.Event.FinishOnboarding -> finishOnboarding(event.allowNotifications)
             OnboardingContract.Event.BackClicked -> {
+                if (currentState.step == 4) return finishOnboarding(false)
                 val target = (currentState.step - 1).coerceAtLeast(1)
                 setState { copy(step = target, errorMessage = null) }
             }
             OnboardingContract.Event.EnterDemo -> {
                 sendEffect(OnboardingContract.Effect.NavigateHome(demoMode = true))
             }
+        }
+    }
+
+    private fun changeUrl(url: String) {
+        setState {
+            copy(urlInput = url, clipboardUrl = null, capabilities = null, errorMessage = null,
+                username = "", password = "", twoFaCode = "", apiKey = "", displayName = "", showTwoFaField = false)
         }
     }
 
@@ -74,6 +84,10 @@ class OnboardingViewModel(
             return
         }
         val normalized = PanelRepositoryImpl.normalizeUrl(raw)
+        if (normalized.isEmpty()) {
+            setState { copy(errorMessage = "面板地址格式无效，请移除账号、查询参数和片段") }
+            return
+        }
         setState { copy(isLoading = true, errorMessage = null, urlInput = normalized) }
         viewModelScope.launch {
             when (val result = panelRepository.probePanel(normalized)) {
@@ -118,26 +132,32 @@ class OnboardingViewModel(
 
         setState { copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            val result = when (s.selectedAuthType) {
-                AuthType.PASSWORD -> panelRepository.connectPassword(
-                    baseUrl = cleanUrl,
-                    displayName = display,
-                    username = s.username,
-                    password = s.password,
-                    twoFaCode = s.twoFaCode.takeIf { it.isNotBlank() },
-                    capabilities = caps,
-                )
-                AuthType.API_KEY -> panelRepository.connectApiKey(
-                    baseUrl = cleanUrl,
-                    displayName = display,
-                    apiKey = s.apiKey,
-                    capabilities = caps,
-                )
-                AuthType.GUEST -> panelRepository.connectGuest(
-                    baseUrl = cleanUrl,
-                    displayName = display,
-                    capabilities = caps,
-                )
+            val result = try {
+                when (s.selectedAuthType) {
+                    AuthType.PASSWORD -> panelRepository.connectPassword(
+                        baseUrl = cleanUrl,
+                        displayName = display,
+                        username = s.username,
+                        password = s.password,
+                        twoFaCode = s.twoFaCode.takeIf { it.isNotBlank() },
+                        capabilities = caps,
+                    )
+                    AuthType.API_KEY -> panelRepository.connectApiKey(
+                        baseUrl = cleanUrl,
+                        displayName = display,
+                        apiKey = s.apiKey,
+                        capabilities = caps,
+                    )
+                    AuthType.GUEST -> panelRepository.connectGuest(
+                        baseUrl = cleanUrl,
+                        displayName = display,
+                        capabilities = caps,
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PanelAuthResult.Error("无法保存面板，请检查设备存储和安全设置")
             }
             when (result) {
                 is PanelAuthResult.Success -> {

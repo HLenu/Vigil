@@ -188,4 +188,5 @@
     <string name="alert_minutes">离线时长（分钟）</string>
     <string name="alert_criteria">连续两次检查达到 CPU 90% 或内存 92% 时提醒。流量提醒采用流量页的额度和预测。</string>
     <string name="alert_empty">请至少选一项提醒</string>
+    <string name="onboard_address_help">支持 Komari 1.6.x。请填写 HTTPS 地址，可包含反向代理路径。凭据使用本机 Android Keystore 加密保存。</string>
 </resources>

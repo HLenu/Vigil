@@ -176,34 +176,13 @@ class KomariAuthService(private val httpClient: HttpClient) {
         }
     }
 
-    suspend fun validateApiKey(baseUrl: String, apiKey: String): Boolean {
-        return try {
-            val url = baseUrl.trimEnd('/') + "/api/rpc2"
-            val rpcRequest = buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("method", "common:getVersion")
-                put("id", 1)
-            }
-            val response = httpClient.post(url) {
-                contentType(ContentType.Application.Json)
-                applyAuth(apiKey, AuthType.API_KEY)
-                header("User-Agent", USER_AGENT)
-                setBody(rpcRequest.toString())
-            }
-            if (response.status.value !in 200..299) return false
-            val parsed = json.parseToJsonElement(response.bodyAsText()).jsonObject
-            val result = parsed["result"]?.jsonObject
-            val version = result?.get("version")?.jsonPrimitive?.contentOrNull
-            !version.isNullOrBlank()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "API key validation error: ${e.javaClass.simpleName}")
-            false
-        }
-    }
+    suspend fun validateApiKey(baseUrl: String, apiKey: String): Boolean =
+        checkSession(baseUrl, apiKey, AuthType.API_KEY) == SessionCheckResult.Valid
 
-    suspend fun checkSession(baseUrl: String, sessionToken: String): SessionCheckResult {
+    suspend fun checkSession(
+        baseUrl: String, sessionToken: String, authType: AuthType = AuthType.PASSWORD,
+    ): SessionCheckResult {
+        if (sessionToken.isBlank() || authType == AuthType.GUEST) return SessionCheckResult.Invalid
         return try {
             val url = baseUrl.trimEnd('/') + "/api/rpc2"
             val rpcRequest = buildJsonObject {
@@ -213,7 +192,7 @@ class KomariAuthService(private val httpClient: HttpClient) {
             }
             val response = httpClient.post(url) {
                 contentType(ContentType.Application.Json)
-                applyAuth(sessionToken, AuthType.PASSWORD)
+                applyAuth(sessionToken, authType)
                 header("User-Agent", USER_AGENT)
                 setBody(rpcRequest.toString())
             }
@@ -224,8 +203,10 @@ class KomariAuthService(private val httpClient: HttpClient) {
             val parsed = json.parseToJsonElement(response.bodyAsText()).jsonObject
             val result = parsed["result"]?.jsonObject
             val loggedIn = result?.get("logged_in")?.jsonPrimitive?.booleanOrNull
-            val username = result?.get("username")?.jsonPrimitive?.contentOrNull
-            if (loggedIn == true && username != "Guest") {
+                ?: return SessionCheckResult.TransientError("Missing identity response")
+            val username = result["username"]?.jsonPrimitive?.contentOrNull
+            if (loggedIn && !username.isNullOrBlank() && username != "Guest" &&
+                result["sso_type"]?.jsonPrimitive?.contentOrNull != "client") {
                 SessionCheckResult.Valid
             } else {
                 SessionCheckResult.Invalid

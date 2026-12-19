@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class PanelRepositoryImpl(
     private val panelDao: PanelDao,
@@ -35,19 +35,18 @@ class PanelRepositoryImpl(
         private const val SESSION_CHECK_CACHE_MS = 120_000L
 
         fun normalizeUrl(raw: String): String {
-            val trimmed = raw.trim().trimEnd('/')
-            if (trimmed.isBlank()) return ""
-            return if (trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true)
-            ) {
-                trimmed
-            } else {
-                "https://$trimmed"
-            }
+            val input = raw.trim()
+            if (input.isBlank() || input.startsWith('/') || input.any { it.isWhitespace() || it == '\\' || it.isISOControl() }) return ""
+            val candidate = if ("://" in input) input else "https://$input"
+            if (!candidate.startsWith("https://", true) && !candidate.startsWith("http://", true)) return ""
+            val authority = candidate.substringAfter("://").substringBefore('/')
+            if (authority.isBlank() || '@' in authority || authority.endsWith(':')) return ""
+            val url = candidate.toHttpUrlOrNull() ?: return ""
+            if (url.query != null || url.fragment != null || url.username.isNotEmpty() || url.password.isNotEmpty()) return ""
+            return url.toString().trimEnd('/')
         }
 
-        fun extractHost(url: String): String =
-            runCatching { URI(url).host.orEmpty() }.getOrDefault(url).ifBlank { url }
+        fun extractHost(url: String): String = url.toHttpUrlOrNull()?.host.orEmpty()
     }
 
     private val sessionMutex = Mutex()
@@ -62,7 +61,10 @@ class PanelRepositoryImpl(
     }
 
     override suspend fun probePanel(baseUrl: String): ProbeResult = withContext(Dispatchers.IO) {
-        authService.probePanel(normalizeUrl(baseUrl))
+        val clean = normalizeUrl(baseUrl)
+        if (clean.isEmpty()) return@withContext ProbeResult.Error("面板地址格式无效")
+        if (!clean.startsWith("https://")) return@withContext ProbeResult.Error("请使用 HTTPS 面板地址，当前应用未启用明文连接")
+        authService.probePanel(clean)
     }
 
     override suspend fun connectPassword(
@@ -74,6 +76,7 @@ class PanelRepositoryImpl(
         capabilities: PanelCapabilities,
     ): PanelAuthResult = withContext(Dispatchers.IO) {
         val cleanUrl = normalizeUrl(baseUrl)
+        if (!cleanUrl.startsWith("https://")) return@withContext PanelAuthResult.Error("请检查 HTTPS 面板地址")
         when (val res = authService.login(cleanUrl, username.trim(), password, twoFaCode?.trim())) {
             is LoginResult.Requires2FA -> PanelAuthResult.Requires2FA(res.message)
             is LoginResult.Error -> PanelAuthResult.Error(res.message)
@@ -129,6 +132,7 @@ class PanelRepositoryImpl(
         capabilities: PanelCapabilities,
     ): PanelAuthResult = withContext(Dispatchers.IO) {
         val cleanUrl = normalizeUrl(baseUrl)
+        if (!cleanUrl.startsWith("https://")) return@withContext PanelAuthResult.Error("请检查 HTTPS 面板地址")
         val trimmedKey = apiKey.trim()
         if (trimmedKey.isBlank()) {
             return@withContext PanelAuthResult.Error("API Key 不能为空")
@@ -185,6 +189,7 @@ class PanelRepositoryImpl(
         capabilities: PanelCapabilities,
     ): PanelAuthResult = withContext(Dispatchers.IO) {
         val cleanUrl = normalizeUrl(baseUrl)
+        if (!cleanUrl.startsWith("https://")) return@withContext PanelAuthResult.Error("请检查 HTTPS 面板地址")
         if (capabilities.privateSite) {
             return@withContext PanelAuthResult.Error("该面板为私有站点，不支持游客访问")
         }
@@ -225,67 +230,70 @@ class PanelRepositoryImpl(
     }
 
     override suspend fun ensureSession(panel: PanelInstance): String? = sessionMutex.withLock {
-        if (panel.isDemo || panel.authType == AuthType.GUEST) {
+        if (panel.isDemo) return@withLock null
+        val entity = panelDao.getById(panel.id) ?: return@withLock null
+        if (entity.baseUrl != panel.baseUrl || entity.authType != panel.authType.name ||
+            !panel.baseUrl.startsWith("https://", ignoreCase = true) || normalizeUrl(panel.baseUrl).isEmpty()) return@withLock null
+        if (panel.authType == AuthType.GUEST) {
             sessionManager.setSession(panel.id, panel.baseUrl, "", AuthType.GUEST)
             return@withLock ""
         }
+        if (entity.encryptedCredential.isBlank()) return@withLock null
         val existing = sessionManager.getSession(panel.id)
         val now = System.currentTimeMillis()
         if (existing != null &&
+            existing.baseUrl == panel.baseUrl && existing.authType == panel.authType &&
             existing.sessionToken.isNotBlank() &&
             lastVerifiedPanelId == panel.id &&
-            now - lastVerifiedAtMs < SESSION_CHECK_CACHE_MS
+            now - lastVerifiedAtMs in 0L until SESSION_CHECK_CACHE_MS
         ) {
             return@withLock existing.sessionToken
         }
 
-        val entity = withContext(Dispatchers.IO) { panelDao.getById(panel.id) } ?: return@withLock null
-        if (entity.encryptedCredential.isBlank()) return@withLock null
         val decrypted = runCatching { cryptoManager.decrypt(entity.encryptedCredential) }
             .getOrElse { return@withLock null }
 
-        sessionManager.setSession(panel.id, panel.baseUrl, decrypted, panel.authType)
-
-        if (panel.authType == AuthType.PASSWORD) {
-            try {
-                when (authService.checkSession(panel.baseUrl, decrypted)) {
-                    SessionCheckResult.Valid -> {
-                        lastVerifiedPanelId = panel.id
-                        lastVerifiedAtMs = now
-                    }
-                    SessionCheckResult.Invalid -> {
-                        sessionManager.removeSession(panel.id)
-                        withContext(Dispatchers.IO) { panelDao.clearCredential(panel.id) }
-                        return@withLock null
-                    }
-                    is SessionCheckResult.TransientError -> {
-                        // Preserve credential across offline/timeout conditions
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
+        when (authService.checkSession(panel.baseUrl, decrypted, panel.authType)) {
+            SessionCheckResult.Valid -> {
+                lastVerifiedPanelId = panel.id
+                lastVerifiedAtMs = now
+                sessionManager.setSession(panel.id, panel.baseUrl, decrypted, panel.authType)
             }
-        } else {
-            lastVerifiedPanelId = panel.id
-            lastVerifiedAtMs = now
+            SessionCheckResult.Invalid -> {
+                sessionManager.removeSession(panel.id)
+                panelDao.clearCredentialIfUnchanged(panel.id, entity.encryptedCredential)
+                return@withLock null
+            }
+            is SessionCheckResult.TransientError -> {
+                // Keep encrypted credentials on a transport or protocol failure.
+                return@withLock null
+            }
         }
         decrypted
     }
 
     override suspend fun disconnectActivePanel() = withContext(Dispatchers.IO) {
-        val active = panelDao.getActive()
-        if (active != null) {
-            if (active.authType == AuthType.PASSWORD.name && active.encryptedCredential.isNotBlank()) {
-                runCatching {
-                    val token = cryptoManager.decrypt(active.encryptedCredential)
-                    authService.logout(active.baseUrl, token)
+        val active = sessionMutex.withLock {
+            val entity = panelDao.getActive()
+            if (entity != null) panelDao.deleteById(entity.id)
+            sessionManager.clearSession()
+            lastVerifiedPanelId = -1L
+            lastVerifiedAtMs = 0L
+            entity
+        } ?: return@withContext
+        if (active.authType == AuthType.PASSWORD.name && active.encryptedCredential.isNotBlank() &&
+            active.baseUrl.startsWith("https://", ignoreCase = true) && normalizeUrl(active.baseUrl).isNotBlank()) {
+            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                try {
+                    authService.logout(active.baseUrl, cryptoManager.decrypt(active.encryptedCredential))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Local removal already succeeded. A failed network logout must not restore the panel.
                 }
             }
-            panelDao.deleteById(active.id)
         }
-        sessionManager.clearSession()
-        lastVerifiedPanelId = -1L
-        lastVerifiedAtMs = 0L
+        Unit
     }
 
     private fun PanelEntity.toDomain(): PanelInstance = PanelInstance(

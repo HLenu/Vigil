@@ -188,4 +188,5 @@
     <string name="alert_minutes">Offline duration in minutes</string>
     <string name="alert_criteria">High load requires two checks at 90% CPU or 92% memory. Traffic alerts use the quota and projection from Traffic.</string>
     <string name="alert_empty">Select at least one rule</string>
+    <string name="onboard_address_help">Use an HTTPS address for Komari 1.6.x. Reverse proxy paths are supported. Credentials are encrypted using Android Keystore.</string>
 </resources>

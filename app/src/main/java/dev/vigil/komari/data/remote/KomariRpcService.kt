@@ -203,7 +203,7 @@ class KomariRpcService(private val httpClient: HttpClient) {
         var requestId = 1
 
         val wsBlock: suspend DefaultClientWebSocketSession.() -> Unit = {
-            while (isActive && !isClosedForSend) {
+            while (isActive) {
                 val reqStatusId = requestId++
                 val rpcRequest = buildJsonObject {
                     put("jsonrpc", "2.0")

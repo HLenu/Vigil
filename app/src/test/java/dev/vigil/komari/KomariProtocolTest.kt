@@ -1,12 +1,11 @@
 package dev.vigil.komari
 
+import dev.vigil.komari.data.repository.PanelRepositoryImpl
 import dev.vigil.komari.data.remote.KomariAuthService
 import dev.vigil.komari.data.remote.KomariRpcService
 import dev.vigil.komari.data.remote.LoginResult
 import dev.vigil.komari.data.remote.RpcException
 import dev.vigil.komari.data.remote.SessionCheckResult
-import dev.vigil.komari.data.remote.SessionCookieInterceptor
-import dev.vigil.komari.data.remote.SessionManager
 import dev.vigil.komari.data.remote.buildAuthHeader
 import dev.vigil.komari.data.remote.buildKomariWebSocketEndpoint
 import dev.vigil.komari.domain.model.AuthType
@@ -25,9 +24,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -193,53 +189,59 @@ class KomariProtocolTest {
     }
 
     @Test
-    fun sessionCookieInterceptor_guardsCrossHostAndExplicitHeaders() {
-        val sessionManager = SessionManager().apply {
-            setSession(1L, "https://panel.example.com", "secret_tok", AuthType.PASSWORD)
+    fun authIsExplicitPerRequestEvenOnSharedOrigins() = runTest {
+        val headers = mutableListOf<Pair<String?, String?>>()
+        val client = HttpClient(MockEngine { request ->
+            headers += request.headers[HttpHeaders.Cookie] to request.headers[HttpHeaders.Authorization]
+            respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+        })
+        val service = KomariRpcService(client)
+        service.getNodes("https://panel.example.com/a", "token", AuthType.PASSWORD)
+        service.getNodes("https://panel.example.com/a", "", AuthType.GUEST)
+        service.getNodes("https://panel.example.com/b", "other", AuthType.API_KEY)
+        service.getNodes("https://another.example.com", "ignored", AuthType.GUEST)
+        assertEquals(listOf("session_token=token" to null, null to null, null to "Bearer other", null to null), headers)
+        client.close()
+    }
+
+    @Test
+    fun apiKeyNeedsAuthenticatedIdentity() = runTest {
+        for ((body, expected) in listOf(
+            """{"result":{"version":"1.6.2"}}""" to false,
+            """{"result":{"logged_in":false,"username":"Guest"}}""" to false,
+            """{"error":{"code":-32601}}""" to false,
+            """{"result":{"logged_in":true,"username":"client","sso_type":"client"}}""" to false,
+            """{"result":{"logged_in":true,"username":"api_key"}}""" to true,
+        )) {
+            val client = HttpClient(MockEngine { request ->
+                assertEquals("/team/api/rpc2", request.url.encodedPath)
+                val rpc = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+                assertEquals("common:getMe", rpc.getValue("method").jsonPrimitive.content)
+                assertEquals("Bearer test_key", request.headers[HttpHeaders.Authorization])
+                assertNull(request.headers[HttpHeaders.Cookie])
+                respond(body)
+            })
+            assertEquals(expected, KomariAuthService(client).validateApiKey("https://p.example/team", "test_key"))
+            client.close()
         }
-        val interceptor = SessionCookieInterceptor(sessionManager)
+    }
 
-        fun capture(req: Request): Request {
-            var seen: Request? = null
-            val client = OkHttpClient.Builder()
-                .addInterceptor(interceptor)
-                .addInterceptor { chain ->
-                    seen = chain.request()
-                    okhttp3.Response.Builder()
-                        .request(chain.request())
-                        .protocol(okhttp3.Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body("".toResponseBody(null))
-                        .build()
-                }
-                .build()
-            client.newCall(req).execute().close()
-            return seen!!
+    @Test
+    fun invalidIdentityResponseDoesNotEraseStoredCredentials() = runTest {
+        val client = mockHttpClient { _, _ -> Triple(HttpStatusCode.OK, """{"error":{"code":-32000}}""", emptyMap()) }
+        assertTrue(KomariAuthService(client).checkSession("https://p.example", "t") is SessionCheckResult.TransientError)
+        client.close()
+    }
+
+    @Test
+    fun addressValidationPreservesProxyPathAndRejectsSecrets() {
+        fun clean(s: String) = PanelRepositoryImpl.normalizeUrl(s)
+        assertEquals("https://panel.example.com/team", clean(" PANEL.example.com:443/team/ "))
+        assertEquals("https://[::1]:8443/edge", clean("https://[::1]:8443/edge/"))
+        for (raw in listOf("ftp://p.example", "https://user:pw@p.example", "https://@p.example",
+            "p.example?token=abc", "p.example#token", "p.example:70000", "p.example:", "/api",
+            "https:///p.example", "https://", "p.example/path with space", "bad\\host", "")) {
+            assertEquals(raw, "", clean(raw))
         }
-
-        val sameHost = capture(Request.Builder().url("https://panel.example.com/api/rpc2").build())
-        assertEquals("session_token=secret_tok", sameHost.header("Cookie"))
-
-        val otherHost = capture(Request.Builder().url("https://evil.example.com/api/rpc2").build())
-        assertNull(otherHost.header("Cookie"))
-
-        val explicitAuth = capture(
-            Request.Builder()
-                .url("https://panel.example.com/api/rpc2")
-                .header("Authorization", "Bearer other_key")
-                .build()
-        )
-        assertNull(explicitAuth.header("Cookie"))
-        assertEquals("Bearer other_key", explicitAuth.header("Authorization"))
-
-        val loginReq = capture(Request.Builder().url("https://panel.example.com/api/login").build())
-        assertNull(loginReq.header("Cookie"))
-
-        val probeVersion = capture(Request.Builder().url("https://panel.example.com/api/version").build())
-        assertNull(probeVersion.header("Cookie"))
-
-        val probePublic = capture(Request.Builder().url("https://panel.example.com/api/public").build())
-        assertNull(probePublic.header("Cookie"))
     }
 }

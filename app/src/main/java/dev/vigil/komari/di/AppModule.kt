@@ -6,7 +6,6 @@ import dev.vigil.komari.data.local.crypto.CryptoManager
 import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import dev.vigil.komari.data.remote.KomariAuthService
 import dev.vigil.komari.data.remote.KomariRpcService
-import dev.vigil.komari.data.remote.SessionCookieInterceptor
 import dev.vigil.komari.data.remote.SessionManager
 import dev.vigil.komari.data.repository.AlertProcessor
 import dev.vigil.komari.data.repository.ArchiveRepository
@@ -39,10 +38,15 @@ val appModule = module {
     single { UserPreferencesRepository(androidContext()) }
 
     single {
-        val sessionManager: SessionManager = get()
         HttpClient(OkHttp) {
+            // Every authenticated HTTP and WS call supplies its own credentials.
+            // Never replay a request body or a session cookie at a redirect target.
+            followRedirects = false
             engine {
-                addInterceptor(SessionCookieInterceptor(sessionManager))
+                config {
+                    followRedirects(false)
+                    followSslRedirects(false)
+                }
             }
             install(ContentNegotiation) {
                 json(

@@ -72,8 +72,10 @@ fun OnboardingScreen(
 
     LaunchedEffect(Unit) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-        if (!clipText.isNullOrBlank() && (clipText.startsWith("http://") || clipText.startsWith("https://"))) {
+        val clipText = runCatching {
+            clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
+        }.getOrNull()
+        if (!clipText.isNullOrBlank() && clipText.startsWith("https://", true)) {
             viewModel.onEvent(OnboardingContract.Event.ClipboardDetected(clipText))
         }
     }
@@ -242,7 +244,7 @@ private fun StepUrl(
     )
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "支持 Komari 1.6.x，凭据仅存于本机 KeyStore 加密库。",
+        text = stringResource(R.string.onboard_address_help),
         style = VigilTextStyles.Body,
         color = colors.inkMuted,
     )
@@ -250,6 +252,7 @@ private fun StepUrl(
 
     OutlinedTextField(
         value = state.urlInput,
+        enabled = !state.isLoading,
         onValueChange = { onEvent(OnboardingContract.Event.UrlChanged(it)) },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.onboard_url_label)) },
