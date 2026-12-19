@@ -24,6 +24,7 @@ sealed interface PanelAuthResult {
 
 interface PanelRepository {
     fun observePanels(): Flow<List<PanelInstance>>
+    suspend fun activatePanel(id: Long): Boolean
     suspend fun getActivePanel(): PanelInstance?
     suspend fun probePanel(baseUrl: String): ProbeResult
     suspend fun connectPassword(

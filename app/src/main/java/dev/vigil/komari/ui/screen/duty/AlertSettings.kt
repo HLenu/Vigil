@@ -84,7 +84,7 @@ internal fun AlertSettings(prefs: UserPreferences, onEvent: (DutyContract.Event)
 }
 
 @Composable
-private fun Rule(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun Rule(label: String, checked: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(!checked) },
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheckedChange = null)

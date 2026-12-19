@@ -184,7 +184,8 @@ class ArchiveRepository(
             val previous = if (ping) cursor.pingEnd else cursor.loadEnd
             try {
                 for (slice in syncSlices(previous, now, keep)) {
-                    if (db.panelDao().getActive()?.id != panel.id) return false
+                    val saved = db.panelDao().getById(panel.id) ?: return false
+                    if (!saved.isActive && !prefs.preferencesFlow.first().monitorAllPanels) return false
                     if (ping) {
                         val data = rpc.getPingRecords(panel.baseUrl, token, id, slice.hours, panel.authType, slice.end, maxCount = 16_000)
                         val history = data.toHistory(id)

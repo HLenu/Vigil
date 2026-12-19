@@ -19,7 +19,6 @@ import dev.vigil.komari.domain.model.DerivedEvent
 import dev.vigil.komari.domain.repository.NodeRepository
 import dev.vigil.komari.domain.repository.PanelRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
@@ -31,9 +30,8 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     private val processor: AlertProcessor by inject()
 
     override suspend fun doWork(): Result {
-        val panel = panels.getActivePanel() ?: return Result.success()
-        if (panel.id != inputData.getLong(PANEL, -1) || panel.isDemo ||
-            !prefs.preferencesFlow.first().notificationsEnabled || !canPost(applicationContext)) return Result.success()
+        val panel = scheduledPanel(inputData.getLong(PANEL, -1), panels, prefs, true) ?: return Result.success()
+        if (!canPost(applicationContext)) return Result.success()
         return try {
             val snapshot = nodes.refreshNodes(panel)
             if (snapshot.fromCache && runAttemptCount < 2) Result.retry()
@@ -58,7 +56,9 @@ class AlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             val manager = WorkManager.getInstance(context)
             if (!enabled) {
                 manager.cancelUniqueWork(name(id))
-                context.getSystemService(NotificationManager::class.java).cancelAll()
+                val notifications = context.getSystemService(NotificationManager::class.java)
+                notifications.activeNotifications.filter { it.tag?.startsWith("$id:") == true }
+                    .forEach { notifications.cancel(it.tag, it.id) }
                 return
             }
             val request = PeriodicWorkRequestBuilder<AlertWorker>(15, TimeUnit.MINUTES)

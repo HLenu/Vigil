@@ -10,6 +10,8 @@ object OnboardingContract {
 
     data class State(
         val step: Int = 1,
+        val additional: Boolean = false,
+        val reconnect: Boolean = false,
         val urlInput: String = "",
         val clipboardUrl: String? = null,
         val isLoading: Boolean = false,

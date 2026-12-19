@@ -60,17 +60,25 @@ import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+import androidx.activity.compose.BackHandler
 
 @Composable
 fun OnboardingScreen(
     onNavigateHome: (demoMode: Boolean) -> Unit,
-    viewModel: OnboardingViewModel = koinViewModel(),
+    connectId: Long = -1L,
+    cancel: () -> Unit = {},
+    viewModel: OnboardingViewModel = koinViewModel { parametersOf(connectId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val colors = VigilThemeTokens.colors
 
+    BackHandler(enabled = state.step > 1 || state.isLoading) {
+        if (!state.isLoading) viewModel.onEvent(OnboardingContract.Event.BackClicked)
+    }
     LaunchedEffect(Unit) {
+        if (connectId > 0) return@LaunchedEffect
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clipText = runCatching {
             clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
@@ -114,7 +122,7 @@ fun OnboardingScreen(
                 color = colors.inkMuted,
             )
             Text(
-                text = stringResource(R.string.onboard_step_hint, state.step),
+                text = stringResource(if (state.additional) R.string.sheet_step_hint else R.string.onboard_step_hint, state.step),
                 style = VigilTextStyles.MonoSmall,
                 color = colors.inkMuted,
             )
@@ -125,7 +133,7 @@ fun OnboardingScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            for (i in 1..4) {
+            for (i in 1..(if (state.additional) 3 else 4)) {
                 Spacer(
                     modifier = Modifier
                         .weight(1f)
@@ -167,6 +175,9 @@ fun OnboardingScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (state.additional && state.step == 1) {
+                QuietOutlinedButton(stringResource(R.string.traffic_cancel), cancel, enabled = !state.isLoading)
+            }
             if (state.step in 2..3) {
                 QuietOutlinedButton(
                     text = stringResource(R.string.onboard_back),
@@ -252,7 +263,7 @@ private fun StepUrl(
 
     OutlinedTextField(
         value = state.urlInput,
-        enabled = !state.isLoading,
+        enabled = !state.isLoading && !state.reconnect,
         onValueChange = { onEvent(OnboardingContract.Event.UrlChanged(it)) },
         modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(R.string.onboard_url_label)) },
@@ -292,6 +303,7 @@ private fun StepUrl(
         }
     }
 
+    if (state.additional) return
     Spacer(Modifier.height(32.dp))
     HairlineDivider()
     Spacer(Modifier.height(12.dp))
@@ -331,7 +343,7 @@ private fun StepProbe(
 
     ProbeLine("✓ Komari ${caps.komariVersion.ifBlank { "未知版本" }}", isWarning = !caps.isSupported16x)
     ProbeLine(
-        text = if (caps.isHttps) "✓ HTTPS / WebSocket 可用" else "▲ 明文 HTTP（Android 9+ 默认可能拦截）",
+        text = stringResource(R.string.onboard_https_checked),
         isWarning = !caps.isHttps,
     )
     ProbeLine(
@@ -343,7 +355,7 @@ private fun StepProbe(
         isWarning = false,
     )
     Text(
-        text = "   → 首发版将自动在本机按小时归档，默认保留 90 天",
+        text = stringResource(R.string.onboard_archive_local),
         style = VigilTextStyles.Caption,
         color = colors.inkMuted,
     )
@@ -354,14 +366,14 @@ private fun StepProbe(
     AuthOptionRow(
         label = stringResource(R.string.onboard_auth_password),
         selected = state.selectedAuthType == AuthType.PASSWORD,
-        enabled = true,
+        enabled = !state.reconnect,
         onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.PASSWORD)) },
     )
     HairlineDivider()
     AuthOptionRow(
         label = stringResource(R.string.onboard_auth_api_key),
         selected = state.selectedAuthType == AuthType.API_KEY,
-        enabled = true,
+        enabled = !state.reconnect,
         onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.API_KEY)) },
     )
     HairlineDivider()
@@ -369,7 +381,7 @@ private fun StepProbe(
         label = stringResource(R.string.onboard_auth_guest),
         subtitle = if (caps.privateSite) stringResource(R.string.onboard_guest_disabled_private) else null,
         selected = state.selectedAuthType == AuthType.GUEST,
-        enabled = !caps.privateSite,
+        enabled = !caps.privateSite && !state.reconnect,
         onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.GUEST)) },
     )
 }

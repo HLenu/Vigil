@@ -1,15 +1,12 @@
 package dev.vigil.komari.ui.screen.duty
 
-import android.app.Application
 import dev.vigil.komari.data.repository.AlertProcessor
-import dev.vigil.komari.data.work.AlertWorker
 import dev.vigil.komari.domain.repository.NodeSnapshotResult
 import dev.vigil.komari.domain.model.PanelInstance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import dev.vigil.komari.data.repository.ArchiveRepository
-import dev.vigil.komari.data.work.ArchiveWorker
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewModelScope
@@ -41,7 +38,6 @@ class DutyViewModel(
     private val prefsRepository: UserPreferencesRepository,
     private val archive: ArchiveRepository,
     private val alerts: AlertProcessor,
-    private val context: Application,
 ) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
     DutyContract.State()
 ) {
@@ -102,6 +98,9 @@ class DutyViewModel(
                 viewModelScope.launch { prefsRepository.dismissArchiveBanner() }
             }
             is DutyContract.Event.SetPanelSheetVisible -> setState { copy(showPanelSheet = event.visible) }
+            is DutyContract.Event.SetAllPanels -> {
+                viewModelScope.launch { prefsRepository.setMonitorAllPanels(event.enabled) }
+            }
             is DutyContract.Event.SaveAlerts -> {
                 val p = event.preferences
                 val panel = currentState.panel ?: return
@@ -111,7 +110,6 @@ class DutyViewModel(
                         p.alertOfflineMinutes, p.alertTrafficEnabled, p.alertHighLoadEnabled)
                     alerts.reset(panel.id)
                     val enabled = prefsRepository.preferencesFlow.first().notificationsEnabled
-                    AlertWorker.schedule(context, panel.id, enabled)
                     if (enabled) refreshNow()
                 }
             }
@@ -128,6 +126,11 @@ class DutyViewModel(
                 setState { copy(demoScenario = event.scenario, showPanelSheet = false, showTimeline = false, isDemo = true) }
                 loadDemoScenario(event.scenario)
             }
+            is DutyContract.Event.ConnectPanel -> {
+                setState { copy(showPanelSheet = false) }
+                sendEffect(DutyContract.Effect.ConnectPanel(event.id))
+            }
+            is DutyContract.Event.ActivatePanel -> activate(event.id, event.uuid)
             DutyContract.Event.DisconnectPanel -> disconnect()
             DutyContract.Event.ClearFlash -> setState { copy(flashedUuids = emptySet()) }
         }
@@ -225,6 +228,10 @@ class DutyViewModel(
             }
             setState { copy(panel = active, isLoading = true) }
 
+            launch {
+                panelRepository.observePanels().collect { panels -> setState { copy(panels = panels) } }
+            }
+
             // 1. Cold-start fast paint from Room cache
             val cached = nodeRepository.loadCachedNodes(active.id)
             if (cached.nodes.isNotEmpty()) {
@@ -269,8 +276,6 @@ class DutyViewModel(
             )
             setState { copy(isLoading = false) }
 
-            ArchiveWorker.schedule(context, active.id)
-            AlertWorker.schedule(context, active.id, prefsRepository.preferencesFlow.first().notificationsEnabled)
             if (!refreshed.fromCache) syncArchive()
 
             startLive(active)
@@ -483,6 +488,26 @@ class DutyViewModel(
         viewModelScope.launch { dutyRepository.clearSilence(panelId, uuid) }
     }
 
+    private fun activate(id: Long, uuid: String?) {
+        val current = currentState.panel ?: return
+        if (current.isDemo || closing) return
+        if (id == current.id) {
+            setState { copy(showPanelSheet = false) }
+            if (uuid != null) onEvent(DutyContract.Event.OpenNode(uuid))
+            return
+        }
+        viewModelScope.launch {
+            if (closing || !panelRepository.activatePanel(id)) return@launch
+            closing = true
+            liveJob?.cancel()
+            refreshJob?.cancel()
+            archiveJob?.cancel()
+            metaJob?.cancel()
+            setState { copy(showPanelSheet = false) }
+            sendEffect(DutyContract.Effect.ReplaceHome(uuid))
+        }
+    }
+
     private fun disconnect() {
         closing = true
         initialJob?.cancel()
@@ -497,13 +522,10 @@ class DutyViewModel(
             return
         }
         archiveJob?.cancel()
-        currentState.panel?.let {
-            ArchiveWorker.cancel(context, it.id)
-            AlertWorker.schedule(context, it.id, false)
-        }
         viewModelScope.launch {
             panelRepository.disconnectActivePanel()
-            sendEffect(DutyContract.Effect.NavigateOnboarding)
+            if (panelRepository.getActivePanel() == null) sendEffect(DutyContract.Effect.NavigateOnboarding)
+            else sendEffect(DutyContract.Effect.ReplaceHome())
         }
     }
 }

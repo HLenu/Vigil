@@ -1,6 +1,7 @@
 package dev.vigil.komari.data.work
 
 import android.content.Context
+import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import androidx.work.*
 import dev.vigil.komari.data.repository.ArchiveRepository
 import dev.vigil.komari.domain.repository.NodeRepository
@@ -11,12 +12,12 @@ import java.util.concurrent.TimeUnit
 
 class ArchiveWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val panels: PanelRepository by inject()
+    private val prefs: UserPreferencesRepository by inject()
     private val nodes: NodeRepository by inject()
     private val archive: ArchiveRepository by inject()
 
     override suspend fun doWork(): Result {
-        val panel = panels.getActivePanel() ?: return Result.success()
-        if (panel.id != inputData.getLong(PANEL, -1) || panel.isDemo) return Result.success()
+        val panel = scheduledPanel(inputData.getLong(PANEL, -1), panels, prefs, false) ?: return Result.success()
         val snapshot = nodes.loadCachedNodes(panel.id).nodes
         return if (archive.sync(panel, snapshot) || runAttemptCount >= 2) Result.success() else Result.retry()
     }

@@ -17,6 +17,7 @@ data class UserPreferences(
     val themeMode: String = ThemeMode.SYSTEM.key,
     val archiveBannerDismissed: Boolean = false,
     val notificationsEnabled: Boolean = false,
+    val monitorAllPanels: Boolean = false,
     val alertOfflineEnabled: Boolean = true,
     val alertOfflineMinutes: Int = 3,
     val alertTrafficEnabled: Boolean = true,
@@ -30,6 +31,7 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ARCHIVE_BANNER_DISMISSED = booleanPreferencesKey("archive_banner_dismissed")
+        val ALL_PANELS = booleanPreferencesKey("monitor_all_panels")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val ALERT_OFFLINE_ENABLED = booleanPreferencesKey("alert_offline_enabled")
         val ALERT_OFFLINE_MINUTES = stringPreferencesKey("alert_offline_minutes")
@@ -43,6 +45,7 @@ class UserPreferencesRepository(private val context: Context) {
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.key,
             archiveBannerDismissed = prefs[Keys.ARCHIVE_BANNER_DISMISSED] ?: false,
+            monitorAllPanels = prefs[Keys.ALL_PANELS] ?: false,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
             alertOfflineEnabled = prefs[Keys.ALERT_OFFLINE_ENABLED] ?: true,
             alertOfflineMinutes = prefs[Keys.ALERT_OFFLINE_MINUTES]?.toIntOrNull()?.coerceIn(1, 60) ?: 3,
@@ -59,6 +62,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun dismissArchiveBanner() {
         context.vigilDataStore.edit { it[Keys.ARCHIVE_BANNER_DISMISSED] = true }
+    }
+
+    suspend fun setMonitorAllPanels(enabled: Boolean) {
+        context.vigilDataStore.edit { it[Keys.ALL_PANELS] = enabled }
     }
 
     suspend fun setAlertDefaults(

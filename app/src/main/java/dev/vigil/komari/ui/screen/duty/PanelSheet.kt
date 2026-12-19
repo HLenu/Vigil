@@ -126,6 +126,8 @@ fun PanelSheet(
             }
 
             if (!state.isDemo && panel != null) {
+                PanelSelector(state, onEvent)
+                Spacer(Modifier.height(16.dp))
                 AlertSettings(state.preferences, onEvent)
                 Spacer(Modifier.height(16.dp))
             }

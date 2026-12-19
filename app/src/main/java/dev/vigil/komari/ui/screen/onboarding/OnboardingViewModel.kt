@@ -9,20 +9,34 @@ import dev.vigil.komari.domain.repository.PanelAuthResult
 import dev.vigil.komari.domain.repository.PanelRepository
 import dev.vigil.komari.domain.repository.ProbeResult
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 class OnboardingViewModel(
     private val panelRepository: PanelRepository,
     private val prefsRepository: UserPreferencesRepository,
+    private val connectId: Long = -1L,
 ) : MviViewModel<OnboardingContract.State, OnboardingContract.Event, OnboardingContract.Effect>(
-    OnboardingContract.State()
+    OnboardingContract.State(additional = connectId >= 0, reconnect = connectId > 0, isLoading = connectId > 0)
 ) {
+    init {
+        if (connectId > 0) viewModelScope.launch {
+            val panel = panelRepository.observePanels().first().firstOrNull { it.id == connectId }
+            if (panel == null) {
+                setState { copy(isLoading = false, reconnect = false) }
+                return@launch
+            }
+            setState { copy(urlInput = panel.baseUrl, displayName = panel.displayName,
+                selectedAuthType = panel.authType, username = panel.username, isLoading = false) }
+            runProbe()
+        }
+    }
 
     override fun onEvent(event: OnboardingContract.Event) {
         if (currentState.isLoading) return
         when (event) {
             is OnboardingContract.Event.UrlChanged -> changeUrl(event.value)
             is OnboardingContract.Event.ClipboardDetected -> {
-                if (currentState.urlInput.isBlank()) {
+                if (!currentState.reconnect && currentState.urlInput.isBlank()) {
                     val url = PanelRepositoryImpl.normalizeUrl(event.url.orEmpty())
                     if (url.startsWith("https://")) setState { copy(clipboardUrl = url) }
                 }
@@ -33,6 +47,7 @@ class OnboardingViewModel(
             }
             OnboardingContract.Event.ProbeClicked -> runProbe()
             is OnboardingContract.Event.AuthTypeSelected -> {
+                if (currentState.reconnect) return
                 if (event.authType == AuthType.GUEST && currentState.capabilities?.privateSite == true) return
                 setState { copy(selectedAuthType = event.authType, errorMessage = null) }
             }
@@ -168,10 +183,11 @@ class OnboardingViewModel(
                             password = "",
                             twoFaCode = "",
                             apiKey = "",
-                            step = 4,
+                            step = if (s.additional) 3 else 4,
                             errorMessage = null,
                         )
                     }
+                    if (s.additional) sendEffect(OnboardingContract.Effect.NavigateHome(demoMode = false))
                 }
                 is PanelAuthResult.Requires2FA -> {
                     setState {

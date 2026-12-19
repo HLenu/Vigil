@@ -31,7 +31,7 @@ internal fun TriggeredAlert.asEvent(panel: Long, node: Node, english: Boolean, n
         EventType.OFFLINE -> EventSeverity.CRIT
         else -> EventSeverity.WARN
     }
-    return DerivedEvent("$panel:${node.uuid}:alert:$rule:$now", panel, node.uuid, node.name, type, severity, title,
+    return DerivedEvent("$panel:${node.uuid}:alert:$rule:${java.util.UUID.randomUUID()}", panel, node.uuid, node.name, type, severity, title,
         if (english) "Local alert" else "本机提醒", now)
 }
 
@@ -42,21 +42,22 @@ class AlertProcessor(
 ) {
     private val lock = Mutex()
     private val dao get() = db.archiveDao()
-    private var lastPanel = -1L
-    private var lastCheck = 0L
-    private var lastForecast = 0L
+    private val checkedAt = mutableMapOf<Long, Long>()
+    private val forecastAt = mutableMapOf<Long, Long>()
 
     suspend fun reset(id: Long) = lock.withLock {
         dao.clearAlerts(id)
-        lastCheck = 0L
-        lastForecast = 0L
+        checkedAt.remove(id)
+        forecastAt.remove(id)
     }
 
     suspend fun check(id: Long, snapshot: NodeSnapshotResult) = withContext(Dispatchers.IO) {
         if (snapshot.fromCache || snapshot.nodes.isEmpty()) return@withContext
         lock.withLock {
             val now = System.currentTimeMillis()
-            if (now - snapshot.updatedAtMs !in 0..60_000L || lastPanel == id &&
+            val lastCheck = checkedAt[id] ?: 0L
+            val lastForecast = forecastAt[id] ?: 0L
+            if (now - snapshot.updatedAtMs !in 0..60_000L ||
                 (snapshot.updatedAtMs <= lastCheck && lastCheck <= now || now - lastCheck in 0L until 15_000L)) return@withLock
             val settings = prefs.preferencesFlow.first()
             if (!settings.notificationsEnabled || !AlertWorker.canPost(app)) return@withLock
@@ -65,11 +66,12 @@ class AlertProcessor(
                 offlineEnabled = settings.alertOfflineEnabled, highLoadEnabled = settings.alertHighLoadEnabled,
                 memThresholdPercent = 92, requireSustainedMemory = true, otherRulesEnabled = false)
             val checkTraffic = settings.alertTrafficEnabled &&
-                (lastPanel != id || now - lastForecast !in 0L until 15 * 60_000L)
+                now - lastForecast !in 0L until 15 * 60_000L
             val risk = if (checkTraffic) forecast(id, nodes, now) else emptyMap()
             val english = settings.languageTag.startsWith("en")
             val events = db.withTransaction {
-                if (db.panelDao().getActive()?.id != id) return@withTransaction emptyList()
+                val saved = db.panelDao().getById(id) ?: return@withTransaction emptyList()
+                if (!saved.isActive && !settings.monitorAllPanels) return@withTransaction emptyList()
                 val silenced = db.dutyDao().observeSilences(id).first().filter { it.untilMs > now }.map { it.nodeUuid }.toSet()
                 val previous = dao.alerts(id).associate { it.rule to
                     AlertRuleState(it.rule, it.sinceMs, it.triggeredMs, it.active, it.failures) }
@@ -89,10 +91,12 @@ class AlertProcessor(
                 if (triggered.isNotEmpty()) db.dutyDao().upsertEvents(triggered.map { it.toEntity() })
                 triggered
             }
-            lastPanel = id
-            lastCheck = snapshot.updatedAtMs
-            if (checkTraffic) lastForecast = now
-            if (events.isNotEmpty() && prefs.preferencesFlow.first().notificationsEnabled && db.panelDao().getActive()?.id == id) {
+            checkedAt[id] = snapshot.updatedAtMs
+            if (checkTraffic) forecastAt[id] = now
+            if (events.isEmpty()) return@withLock
+            val latest = prefs.preferencesFlow.first()
+            val panel = db.panelDao().getById(id) ?: return@withLock
+            if (latest.notificationsEnabled && (latest.monitorAllPanels || panel.isActive)) {
                 for (event in events) AlertWorker.notify(app, event, english, settings.hideSensitive)
             }
         }

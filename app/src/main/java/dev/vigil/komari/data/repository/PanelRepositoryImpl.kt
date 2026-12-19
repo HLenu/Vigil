@@ -56,6 +56,10 @@ class PanelRepositoryImpl(
     override fun observePanels(): Flow<List<PanelInstance>> =
         panelDao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
+    override suspend fun activatePanel(id: Long): Boolean = sessionMutex.withLock {
+        panelDao.setActive(id)
+    }
+
     override suspend fun getActivePanel(): PanelInstance? = withContext(Dispatchers.IO) {
         panelDao.getActive()?.toDomain()
     }
@@ -93,9 +97,7 @@ class PanelRepositoryImpl(
                     probedAtMs = System.currentTimeMillis(),
                 )
                 val encrypted = cryptoManager.encrypt(res.sessionToken)
-                val existingId = panelDao.getByBaseUrl(cleanUrl)?.id ?: 0L
                 val entity = PanelEntity(
-                    id = existingId,
                     displayName = displayName.ifBlank { extractHost(cleanUrl) },
                     baseUrl = cleanUrl,
                     authType = AuthType.PASSWORD.name,
@@ -116,11 +118,7 @@ class PanelRepositoryImpl(
                     terminalNeeds2fa = finalCaps.terminalNeeds2fa,
                     probedAtMs = finalCaps.probedAtMs,
                 )
-                val newId = panelDao.upsert(entity)
-                sessionManager.setSession(newId, cleanUrl, res.sessionToken, AuthType.PASSWORD)
-                lastVerifiedPanelId = newId
-                lastVerifiedAtMs = System.currentTimeMillis()
-                PanelAuthResult.Success(entity.copy(id = newId).toDomain())
+                saveConnection(entity, res.sessionToken)
             }
         }
     }
@@ -153,9 +151,7 @@ class PanelRepositoryImpl(
             probedAtMs = System.currentTimeMillis(),
         )
         val encrypted = cryptoManager.encrypt(trimmedKey)
-        val existingId = panelDao.getByBaseUrl(cleanUrl)?.id ?: 0L
         val entity = PanelEntity(
-            id = existingId,
             displayName = displayName.ifBlank { extractHost(cleanUrl) },
             baseUrl = cleanUrl,
             authType = AuthType.API_KEY.name,
@@ -176,11 +172,7 @@ class PanelRepositoryImpl(
             terminalNeeds2fa = false,
             probedAtMs = finalCaps.probedAtMs,
         )
-        val newId = panelDao.upsert(entity)
-        sessionManager.setSession(newId, cleanUrl, trimmedKey, AuthType.API_KEY)
-        lastVerifiedPanelId = newId
-        lastVerifiedAtMs = System.currentTimeMillis()
-        PanelAuthResult.Success(entity.copy(id = newId).toDomain())
+        saveConnection(entity, trimmedKey)
     }
 
     override suspend fun connectGuest(
@@ -199,9 +191,7 @@ class PanelRepositoryImpl(
             terminalNeeds2fa = false,
             probedAtMs = System.currentTimeMillis(),
         )
-        val existingId = panelDao.getByBaseUrl(cleanUrl)?.id ?: 0L
         val entity = PanelEntity(
-            id = existingId,
             displayName = displayName.ifBlank { extractHost(cleanUrl) },
             baseUrl = cleanUrl,
             authType = AuthType.GUEST.name,
@@ -222,11 +212,24 @@ class PanelRepositoryImpl(
             terminalNeeds2fa = false,
             probedAtMs = finalCaps.probedAtMs,
         )
-        val newId = panelDao.upsert(entity)
-        sessionManager.setSession(newId, cleanUrl, "", AuthType.GUEST)
-        lastVerifiedPanelId = newId
+        saveConnection(entity, "")
+    }
+
+    private suspend fun saveConnection(candidate: PanelEntity, token: String): PanelAuthResult = sessionMutex.withLock {
+        val existing = panelDao.getByBaseUrl(candidate.baseUrl)
+        if (existing != null && (existing.authType != candidate.authType || existing.username != candidate.username)) {
+            return@withLock PanelAuthResult.Error("该地址已有其他登录方式或账号。请用原账号重新登录，或先移除旧面板。")
+        }
+        val entity = candidate.copy(
+            id = existing?.id ?: 0L,
+            createdAtMs = existing?.createdAtMs ?: candidate.createdAtMs,
+            lastSyncedAtMs = existing?.lastSyncedAtMs ?: 0L,
+        )
+        val id = panelDao.upsert(entity)
+        sessionManager.setSession(id, entity.baseUrl, token, AuthType.valueOf(entity.authType))
+        lastVerifiedPanelId = id
         lastVerifiedAtMs = System.currentTimeMillis()
-        PanelAuthResult.Success(entity.copy(id = newId).toDomain())
+        PanelAuthResult.Success(entity.copy(id = id).toDomain())
     }
 
     override suspend fun ensureSession(panel: PanelInstance): String? = sessionMutex.withLock {

@@ -27,6 +27,7 @@ object DutyContract {
         val demoScenario: DemoScenario = DemoScenario.MULTI_ANOMALY,
         val activeTab: DutyTab = DutyTab.DUTY,
         val panel: PanelInstance? = null,
+        val panels: List<PanelInstance> = emptyList(),
         val nodes: List<Node> = emptyList(),
         val attentionItems: List<NodeAttentionItem> = emptyList(),
         val events: List<DerivedEvent> = emptyList(),
@@ -78,10 +79,13 @@ object DutyContract {
         data object DismissArchiveBanner : Event
         data class SetTimeline(val visible: Boolean) : Event
         data class SetPanelSheetVisible(val visible: Boolean) : Event
+        data class SetAllPanels(val enabled: Boolean) : Event
         data class SaveAlerts(val preferences: UserPreferences) : Event
         data class SetThemeMode(val mode: ThemeMode) : Event
         data class SetLanguage(val tag: String) : Event
         data class SwitchDemoScenario(val scenario: DemoScenario) : Event
+        data class ConnectPanel(val id: Long = 0L) : Event
+        data class ActivatePanel(val id: Long, val uuid: String? = null) : Event
         data object DisconnectPanel : Event
         data object ClearFlash : Event
     }
@@ -94,6 +98,8 @@ object DutyContract {
             val focusStartMs: Long,
             val focusEndMs: Long,
         ) : Effect
+        data class ConnectPanel(val id: Long) : Effect
+        data class ReplaceHome(val uuid: String? = null) : Effect
         data object NavigateOnboarding : Effect
         data class ShowToast(val message: String) : Effect
     }

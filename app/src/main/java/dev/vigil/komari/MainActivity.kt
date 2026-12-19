@@ -3,6 +3,7 @@ package dev.vigil.komari
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.content.Intent
+import kotlinx.coroutines.flow.first
 import dev.vigil.komari.data.work.AlertWorker
 import dev.vigil.komari.data.local.dao.DutyDao
 import dev.vigil.komari.domain.model.HOUR_MS
@@ -91,13 +92,30 @@ class MainActivity : AppCompatActivity() {
                     VigilRoute.Onboarding
                 }
                 val navController = rememberNavController()
+                fun replaceHome(uuid: String? = null) {
+                    startIsDuty = true
+                    startIsDemo = false
+                    navController.navigate(VigilRoute.DutyHome()) { popUpTo(0) { inclusive = true } }
+                    if (uuid != null) navController.navigate(VigilRoute.NodeDetail(nodeUuid = uuid))
+                }
                 LaunchedEffect(pendingEvent) {
                     val eventId = pendingEvent ?: return@LaunchedEffect
-                    // Only persisted events for the active panel may choose a destination.
-                    val panel = panelRepo.getActivePanel()
-                    val event = panel?.let { dutyDao.event(it.id, eventId) }
-                    if (event != null && startIsDuty && !startIsDemo && !panel.isDemo) {
-                        navController.popBackStack<VigilRoute.DutyHome>(inclusive = false)
+                    // The launcher is exported. Only a persisted random notification ID
+                    // may select another panel. Never use an incoming node name or URL.
+                    val id = eventId.substringBefore(':').toLongOrNull()
+                    val event = id?.takeIf { eventId.length < 512 }?.let { dutyDao.event(it, eventId) }
+                    val prefsNow = prefsRepo.preferencesFlow.first()
+                    val activeId = panelRepo.getActivePanel()?.id
+                    if (event != null && startIsDuty && !startIsDemo && prefsNow.notificationsEnabled &&
+                        event.id.startsWith("${event.panelId}:${event.nodeUuid}:alert:") &&
+                        runCatching { java.util.UUID.fromString(event.id.substringAfterLast(':')) }.isSuccess) {
+                        if (activeId != event.panelId) {
+                            if (!prefsNow.monitorAllPanels || !panelRepo.activatePanel(event.panelId)) {
+                                pendingEvent = null
+                                return@LaunchedEffect
+                            }
+                            replaceHome()
+                        } else navController.popBackStack<VigilRoute.DutyHome>(inclusive = false)
                         navController.currentBackStackEntry?.savedStateHandle?.set("timeline", true)
                         if (System.currentTimeMillis() - event.startMs in 0..24 * HOUR_MS) {
                             navController.navigate(VigilRoute.NodeDetail(nodeUuid = event.nodeUuid,
@@ -122,12 +140,21 @@ class MainActivity : AppCompatActivity() {
                             },
                         )
                     }
+                    composable<VigilRoute.ConnectPanel> { entry ->
+                        val route = entry.toRoute<VigilRoute.ConnectPanel>()
+                        OnboardingScreen(
+                            connectId = route.panelId,
+                            cancel = { navController.popBackStack() },
+                            onNavigateHome = { replaceHome() },
+                        )
+                    }
                     composable<VigilRoute.DutyHome> { entry ->
                         val route = entry.toRoute<VigilRoute.DutyHome>()
+                        val timeline by entry.savedStateHandle.getStateFlow("timeline", false).collectAsStateWithLifecycle()
                         DutyScreen(
                             demoMode = route.demoMode,
-                            openTimeline = entry.savedStateHandle.get<Boolean>("timeline") == true,
-                            onTimelineOpened = { entry.savedStateHandle.remove<Boolean>("timeline") },
+                            openTimeline = timeline,
+                            onTimelineOpened = { entry.savedStateHandle["timeline"] = false },
                             onOpenDetail = { uuid, isDemo, demoScenario, focusStartMs, focusEndMs ->
                                 navController.navigate(
                                     VigilRoute.NodeDetail(
@@ -139,6 +166,8 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 )
                             },
+                            onConnectPanel = { navController.navigate(VigilRoute.ConnectPanel(it)) },
+                            onReplaceHome = { replaceHome(it) },
                             onNavigateOnboarding = {
                                 startIsDuty = false
                                 startIsDemo = false

@@ -2,6 +2,7 @@ package dev.vigil.komari
 
 import dev.vigil.komari.data.local.preferences.UserPreferences
 import dev.vigil.komari.data.repository.asEvent
+import dev.vigil.komari.data.work.scheduleFor
 import dev.vigil.komari.domain.alert.*
 import dev.vigil.komari.domain.model.*
 import org.junit.Assert.*
@@ -78,5 +79,30 @@ class LocalAlertTest {
         assertTrue(night.alerts.isEmpty())
         assertTrue(evaluate(node, night, noon + 18 * HOUR_MS, risk = true).alerts.isEmpty())
         assertEquals(1, evaluate(node, night, noon + 19 * HOUR_MS, risk = true).alerts.size)
+    }
+
+    @Test fun backgroundMonitoringIsExplicitAndPanelScoped() {
+        val a = PanelInstance(1L, "A", "https://a.example", AuthType.GUEST, isActive = true)
+        val b = a.copy(id = 2L, isActive = false)
+        val list = listOf(a, b, a.copy(id = 3L, isDemo = true))
+        val defaults = UserPreferences()
+        assertEquals(setOf(1L), scheduleFor(list, defaults).archive)
+        assertTrue(scheduleFor(list, defaults).alerts.isEmpty())
+        val enabled = defaults.copy(notificationsEnabled = true)
+        assertEquals(setOf(1L), scheduleFor(list, enabled).alerts)
+        val all = scheduleFor(list, enabled.copy(monitorAllPanels = true))
+        assertEquals(setOf(1L, 2L), all.alerts)
+        assertEquals(all.alerts, all.archive)
+        assertEquals(setOf(2L), scheduleFor(listOf(b.copy(isActive = true)), enabled).alerts)
+    }
+
+    @Test fun notificationEventsAreUniqueAndScopedToTheirPanel() {
+        val alert = TriggeredAlert("offline:${node.uuid}", "ignored", "ignored")
+        val events = listOf(1L, 2L, 1L).map { alert.asEvent(it, node, true, noon) }
+        assertEquals(3, events.distinctBy { it.id }.size)
+        for (event in events) {
+            assertTrue(event.id.startsWith("${event.panelId}:${node.uuid}:alert:offline:"))
+            java.util.UUID.fromString(event.id.substringAfterLast(':'))
+        }
     }
 }

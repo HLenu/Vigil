@@ -45,10 +45,15 @@ interface PanelDao {
     suspend fun activate(id: Long)
 
     @Transaction
-    suspend fun setActive(id: Long) {
+    suspend fun setActive(id: Long): Boolean {
+        if (getById(id) == null) return false
         deactivateAll()
         activate(id)
+        return true
     }
+
+    @Query("SELECT id FROM panels ORDER BY last_synced_at_ms DESC, created_at_ms DESC LIMIT 1")
+    suspend fun mostRecent(): Long?
 
     @Query("UPDATE panels SET last_synced_at_ms = :syncedAtMs WHERE id = :id")
     suspend fun updateLastSynced(id: Long, syncedAtMs: Long)
@@ -77,6 +82,7 @@ interface PanelDao {
         deleteSilences(id)
         deleteEvents(id)
         deletePanel(id)
+        if (getActive() == null) mostRecent()?.let { activate(it) }
     }
 }
 

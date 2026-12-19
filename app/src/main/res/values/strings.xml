@@ -37,7 +37,7 @@
     <string name="onboard_alert_traffic">流量预计会超额</string>
     <string name="onboard_alert_high_load">CPU / 内存持续偏高</string>
     <string name="onboard_alert_dnd">夜间免打扰 23:00–07:00</string>
-    <string name="onboard_alert_bg_warn">仅检查当前面板。后台约每 15 分钟检查一次，系统省电可能延迟。离线计时从首次观察到离线开始。</string>
+    <string name="onboard_alert_bg_warn">后台约每 15 分钟检查一次，系统省电可能延迟。离线计时从首次观察到离线开始。</string>
     <string name="onboard_allow_notifications">允许通知</string>
     <string name="onboard_skip_enter">进入值班台</string>
 
@@ -203,4 +203,21 @@
     <string name="sheet_remove_title">移除 %1$s？</string>
     <string name="sheet_remove_detail">这会删除本机保存的登录凭据、节点缓存、历史归档、时间线和该面板的流量设置，并停止后台检查。服务器上的数据会保留。</string>
     <string name="sheet_confirm_remove">确认移除</string>
+    <string name="onboard_https_checked">✓ HTTPS 已连接 · 进入值班台后检查实时上报</string>
+    <string name="onboard_archive_local">本机按小时归档，默认保留 90 天。</string>
+    <string name="sheet_step_hint">第 %1$d / 3 步</string>
+    <string name="panel_add">添加面板</string>
+    <string name="panel_reauth">重新登录</string>
+    <string name="panel_switch">我的面板</string>
+    <string name="panel_all">查看全部面板</string>
+    <string name="panel_overview">全部面板</string>
+    <string name="panel_fold">收起总览</string>
+    <string name="panel_stale">缓存 · %1$s</string>
+    <string name="panel_unavailable">暂时无法读取</string>
+    <string name="panel_current">当前</string>
+    <string name="panel_guide">关闭时只检查当前面板。开启后会访问所有已保存面板，沿用下方提醒规则。</string>
+    <string name="panel_summary">%1$d 台在线 / 共 %2$d 台 · %3$d 台需关注 · %4$d 个面板未更新</string>
+    <string name="panel_nodes">%1$d / %2$d 在线</string>
+    <string name="panel_attention">%1$d 台需关注</string>
+    <string name="panel_monitor_all">后台归档和提醒覆盖所有面板</string>
 </resources>

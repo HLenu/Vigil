@@ -47,6 +47,8 @@ class ArchiveDatabaseTest {
             panels.upsert(panel)
             panels.upsert(panel.copy(id = 2, displayName = "B", baseUrl = "https://b.example"))
             assertEquals(2L, panels.getActive()?.id)
+            assertFalse(panels.setActive(999))
+            assertEquals(2L, panels.getActive()?.id)
             for (id in 1L..2L) {
                 archive.putSetting(TrafficSetting(id, "same", 50, 1, false))
                 archive.putIntervals(listOf(PingIntervalRow(id, "same", 7, 0L, "12=9", 1, false)))
@@ -60,6 +62,7 @@ class ArchiveDatabaseTest {
             assertEquals(5000L, duty.event(2, "2:test")?.endMs)
             assertNull(duty.event(2, "1:test"))
             panels.deleteById(1)
+            assertEquals(2L, panels.getActive()?.id)
             // Results from in-flight requests arriving after removal may not recreate orphaned caches.
             db.monitorCacheDao().upsertNodeSnapshot(NodeSnapshotCacheEntity(1, "[]", 123))
             db.monitorCacheDao().upsertNodeHistory(NodeHistoryCacheEntity(1, "same", 24, "[]", 123))

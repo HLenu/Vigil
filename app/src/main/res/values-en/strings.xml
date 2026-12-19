@@ -37,7 +37,7 @@
     <string name="onboard_alert_traffic">Projected traffic overage</string>
     <string name="onboard_alert_high_load">Sustained high CPU / memory</string>
     <string name="onboard_alert_dnd">Quiet hours 23:00–07:00</string>
-    <string name="onboard_alert_bg_warn">Only the active panel is checked. Background checks run about every 15 minutes and may be delayed by power saving. Timing starts when downtime is first observed.</string>
+    <string name="onboard_alert_bg_warn">Background checks run about every 15 minutes and may be delayed by power saving. Timing starts when downtime is first observed.</string>
     <string name="onboard_allow_notifications">Allow notifications</string>
     <string name="onboard_skip_enter">Open Duty Desk</string>
 
@@ -203,4 +203,21 @@
     <string name="sheet_remove_title">Remove %1$s?</string>
     <string name="sheet_remove_detail">This deletes local credentials, node caches, archives, events and traffic settings for this panel and stops its background checks. Server data is preserved.</string>
     <string name="sheet_confirm_remove">Remove panel</string>
+    <string name="onboard_https_checked">✓ Connected via HTTPS · live checks start on Duty</string>
+    <string name="onboard_archive_local">Hourly archives are kept on this device for 90 days.</string>
+    <string name="sheet_step_hint">Step %1$d / 3</string>
+    <string name="panel_add">Add panel</string>
+    <string name="panel_reauth">Sign in again</string>
+    <string name="panel_switch">My panels</string>
+    <string name="panel_all">View all panels</string>
+    <string name="panel_overview">All panels</string>
+    <string name="panel_fold">Close overview</string>
+    <string name="panel_stale">Cached · %1$s</string>
+    <string name="panel_unavailable">Temporarily unavailable</string>
+    <string name="panel_current">Active</string>
+    <string name="panel_guide">Off checks the active panel only. On uses the rules below for every saved panel.</string>
+    <string name="panel_summary">%1$d / %2$d online  ·  %3$d need attention  ·  %4$d panels not refreshed</string>
+    <string name="panel_nodes">%1$d / %2$d online</string>
+    <string name="panel_attention">%1$d need attention</string>
+    <string name="panel_monitor_all">Archive and check alerts for all panels</string>
 </resources>

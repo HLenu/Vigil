@@ -87,10 +87,10 @@ val appModule = module {
     single<NodeRepository> { NodeRepositoryImpl(get(), get(), get(), get()) }
     single<LocalDutyRepository> { LocalDutyRepositoryImpl(get(), get()) }
 
-    viewModel { OnboardingViewModel(get(), get()) }
+    viewModel { params -> OnboardingViewModel(get(), get(), params.get(0)) }
     viewModel { RoutesViewModel(get()) }
     viewModel { TrafficViewModel(get(), get()) }
-    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get(), androidApplication()) }
+    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { params ->
         NodeDetailViewModel(
             nodeUuid = params.get(0),

@@ -8,6 +8,9 @@ sealed interface VigilRoute {
     data object Onboarding : VigilRoute
 
     @Serializable
+    data class ConnectPanel(val panelId: Long) : VigilRoute
+
+    @Serializable
     data class DutyHome(val demoMode: Boolean = false) : VigilRoute
 
     @Serializable

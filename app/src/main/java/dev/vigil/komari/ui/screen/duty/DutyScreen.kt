@@ -56,6 +56,8 @@ fun DutyScreen(
     onTimelineOpened: () -> Unit,
     onOpenDetail: (nodeUuid: String, isDemo: Boolean, demoScenario: String, focusStartMs: Long, focusEndMs: Long) -> Unit,
     onNavigateOnboarding: () -> Unit,
+    onConnectPanel: (Long) -> Unit,
+    onReplaceHome: (String?) -> Unit,
     viewModel: DutyViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -91,6 +93,8 @@ fun DutyScreen(
                         effect.focusEndMs,
                     )
                 }
+                is DutyContract.Effect.ConnectPanel -> onConnectPanel(effect.id)
+                is DutyContract.Effect.ReplaceHome -> onReplaceHome(effect.uuid)
                 DutyContract.Effect.NavigateOnboarding -> onNavigateOnboarding()
                 is DutyContract.Effect.ShowToast -> {
                     Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
