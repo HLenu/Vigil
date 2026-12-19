@@ -36,7 +36,9 @@ fun LockScreen(gate: ScreenGate, unlock: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             QuietOutlinedButton(stringResource(R.string.lock_settings), {
                 val settings = Intent(Settings.ACTION_SECURITY_SETTINGS)
-                if (settings.resolveActivity(context.packageManager) != null) context.startActivity(settings)
+                try { context.startActivity(settings) } catch (_: android.content.ActivityNotFoundException) {
+                    gate.cancel(context.getString(R.string.lock_unavailable))
+                }
             })
         }
     }

@@ -69,7 +69,7 @@ class NodeRepositoryImpl(
         val token = panelRepository.ensureSession(panel)
         if (token == null) {
             val cached = loadCachedNodes(panel.id)
-            return@withContext cached.copy(errorMessage = "会话已失效，请重新登录")
+            return@withContext cached.copy(errorMessage = "未能确认会话，请检查网络或重新登录")
         }
         try {
             val (infos, statuses, adminClients) = coroutineScope {
@@ -83,14 +83,12 @@ class NodeRepositoryImpl(
                 Triple(infoDeferred.await(), statusDeferred.await(), adminDeferred.await())
             }
             val adminByUuid = adminClients.orEmpty().associateBy { it.uuid }
-            val fallbackMap = lastNodesByPanel[panel.id].orEmpty()
             val merged = infos.entries.map { (uuid, info) ->
                 mergeNode(
                     panel = panel,
                     info = info,
                     status = statuses[uuid],
                     admin = adminByUuid[uuid],
-                    fallback = fallbackMap[uuid],
                 )
             }.sortedWith(compareBy({ it.weight }, { it.name }))
 
@@ -122,7 +120,7 @@ class NodeRepositoryImpl(
         if (panel.isDemo) return emptyFlow()
         return flow {
             val token = panelRepository.ensureSession(panel)
-                ?: throw RpcException(401, "会话已失效，请重新登录")
+                ?: throw RpcException(401, "未能确认会话，请检查网络或重新登录")
             rpcService.observeNodesLatestStatus(
                 baseUrl = panel.baseUrl,
                 sessionToken = token,
@@ -160,7 +158,7 @@ class NodeRepositoryImpl(
                                 connectionsTcp = status.tcp,
                                 connectionsUdp = status.connectionsUdp,
                                 updatedAt = status.lastReport.ifBlank { existing.updatedAt },
-                                latestPings = mapPings(status.ping, existing.latestPings),
+                                latestPings = mapPings(status.ping),
                             )
                         }
                         lastNodesByPanel[panel.id] = updated
@@ -303,7 +301,6 @@ class NodeRepositoryImpl(
         info: NodeInfoDto,
         status: NodeStatusDto?,
         admin: ManagedClientSummaryDto?,
-        fallback: Node?,
     ): Node {
         val flag = Formatters.regionToFlag(info.region)
         val memTotal = status?.ramTotal?.takeIf { it > 0L } ?: info.memTotal
@@ -346,15 +343,15 @@ class NodeRepositoryImpl(
             trafficLimitType = info.trafficLimitType,
             expiredAt = info.expiredAt,
             tags = admin?.tags?.ifBlank { info.tags } ?: info.tags,
-            ipv4 = admin?.ipv4 ?: fallback?.ipv4.orEmpty(),
-            ipv6 = admin?.ipv6 ?: fallback?.ipv6.orEmpty(),
-            agentVersion = admin?.version ?: fallback?.agentVersion.orEmpty(),
-            publicRemark = admin?.publicRemark ?: fallback?.publicRemark.orEmpty(),
+            ipv4 = admin?.ipv4.orEmpty(),
+            ipv6 = admin?.ipv6.orEmpty(),
+            agentVersion = admin?.version.orEmpty(),
+            publicRemark = admin?.publicRemark.orEmpty(),
             updatedAt = status?.lastReport.orEmpty(),
             billingCycle = info.billingCycle,
             price = info.price,
             currency = info.currency,
-            latestPings = mapPings(status?.ping, fallback?.latestPings.orEmpty()),
+            latestPings = mapPings(status?.ping),
             panelId = panel.id,
             panelName = panel.displayName,
         )
@@ -362,9 +359,8 @@ class NodeRepositoryImpl(
 
     private fun mapPings(
         pingMap: Map<String, PingDetailDto>?,
-        fallback: List<PingDetail>,
     ): List<PingDetail> {
-        if (pingMap.isNullOrEmpty()) return fallback
+        if (pingMap.isNullOrEmpty()) return emptyList()
         return pingMap.entries
             .sortedWith(
                 compareBy<Map.Entry<String, PingDetailDto>>(

@@ -32,8 +32,6 @@ class PanelRepositoryImpl(
 ) : PanelRepository {
 
     companion object {
-        private const val SESSION_CHECK_CACHE_MS = 120_000L
-
         fun normalizeUrl(raw: String): String {
             val input = raw.trim()
             if (input.isBlank() || input.startsWith('/') || input.any { it.isWhitespace() || it == '\\' || it.isISOControl() }) return ""
@@ -50,8 +48,6 @@ class PanelRepositoryImpl(
     }
 
     private val sessionMutex = Mutex()
-    private var lastVerifiedPanelId: Long = -1L
-    private var lastVerifiedAtMs: Long = 0L
 
     override fun observePanels(): Flow<List<PanelInstance>> =
         panelDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -185,6 +181,13 @@ class PanelRepositoryImpl(
         if (capabilities.privateSite) {
             return@withContext PanelAuthResult.Error("该面板为私有站点，不支持游客访问")
         }
+        try {
+            rpcService.getNodes(cleanUrl, "", AuthType.GUEST)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@withContext PanelAuthResult.Error("无法以游客身份读取节点，请检查网络与面板访问权限")
+        }
         val finalCaps = capabilities.copy(
             canAdmin = false,
             canTerminal = false,
@@ -226,62 +229,50 @@ class PanelRepositoryImpl(
             lastSyncedAtMs = existing?.lastSyncedAtMs ?: 0L,
         )
         val id = panelDao.upsert(entity)
-        sessionManager.setSession(id, entity.baseUrl, token, AuthType.valueOf(entity.authType))
-        lastVerifiedPanelId = id
-        lastVerifiedAtMs = System.currentTimeMillis()
-        PanelAuthResult.Success(entity.copy(id = id).toDomain())
+        val saved = entity.copy(id = id)
+        sessionManager.remember(saved, token)
+        PanelAuthResult.Success(saved.toDomain())
     }
 
-    override suspend fun ensureSession(panel: PanelInstance): String? = sessionMutex.withLock {
-        if (panel.isDemo) return@withLock null
-        val entity = panelDao.getById(panel.id) ?: return@withLock null
+    override suspend fun ensureSession(panel: PanelInstance): String? = sessionManager.checking(panel.id) {
+        if (panel.isDemo) return@checking null
+        val entity = panelDao.getById(panel.id) ?: return@checking null
         if (entity.baseUrl != panel.baseUrl || entity.authType != panel.authType.name ||
-            !panel.baseUrl.startsWith("https://", ignoreCase = true) || normalizeUrl(panel.baseUrl).isEmpty()) return@withLock null
-        if (panel.authType == AuthType.GUEST) {
-            sessionManager.setSession(panel.id, panel.baseUrl, "", AuthType.GUEST)
-            return@withLock ""
+            !panel.baseUrl.startsWith("https://", ignoreCase = true) || normalizeUrl(panel.baseUrl).isEmpty()) {
+            return@checking null
         }
-        if (entity.encryptedCredential.isBlank()) return@withLock null
-        val existing = sessionManager.getSession(panel.id)
-        val now = System.currentTimeMillis()
-        if (existing != null &&
-            existing.baseUrl == panel.baseUrl && existing.authType == panel.authType &&
-            existing.sessionToken.isNotBlank() &&
-            lastVerifiedPanelId == panel.id &&
-            now - lastVerifiedAtMs in 0L until SESSION_CHECK_CACHE_MS
-        ) {
-            return@withLock existing.sessionToken
-        }
+        if (panel.authType == AuthType.GUEST) return@checking ""
+        if (entity.encryptedCredential.isBlank()) return@checking null
+        sessionManager.verifiedToken(entity)?.let { return@checking it }
+        val token = runCatching { cryptoManager.decrypt(entity.encryptedCredential) }
+            .getOrElse { return@checking null }
 
-        val decrypted = runCatching { cryptoManager.decrypt(entity.encryptedCredential) }
-            .getOrElse { return@withLock null }
-
-        when (authService.checkSession(panel.baseUrl, decrypted, panel.authType)) {
-            SessionCheckResult.Valid -> {
-                lastVerifiedPanelId = panel.id
-                lastVerifiedAtMs = now
-                sessionManager.setSession(panel.id, panel.baseUrl, decrypted, panel.authType)
-            }
-            SessionCheckResult.Invalid -> {
-                sessionManager.removeSession(panel.id)
-                panelDao.clearCredentialIfUnchanged(panel.id, entity.encryptedCredential)
-                return@withLock null
-            }
-            is SessionCheckResult.TransientError -> {
-                // Keep encrypted credentials on a transport or protocol failure.
-                return@withLock null
+        val result = authService.checkSession(panel.baseUrl, token, panel.authType)
+        // Login and deletion can complete during the network round trip.
+        sessionMutex.withLock {
+            val current = panelDao.getById(panel.id) ?: return@withLock null
+            if (current.baseUrl != entity.baseUrl || current.authType != entity.authType ||
+                current.encryptedCredential != entity.encryptedCredential) return@withLock null
+            when (result) {
+                SessionCheckResult.Valid -> {
+                    sessionManager.remember(current, token)
+                    token
+                }
+                SessionCheckResult.Invalid -> {
+                    sessionManager.forget(panel.id)
+                    panelDao.clearCredentialIfUnchanged(panel.id, entity.encryptedCredential)
+                    null
+                }
+                is SessionCheckResult.TransientError -> null
             }
         }
-        decrypted
     }
 
     override suspend fun disconnectActivePanel() = withContext(Dispatchers.IO) {
         val active = sessionMutex.withLock {
             val entity = panelDao.getActive()
             if (entity != null) panelDao.deleteById(entity.id)
-            sessionManager.clearSession()
-            lastVerifiedPanelId = -1L
-            lastVerifiedAtMs = 0L
+            if (entity != null) sessionManager.removed(entity.id)
             entity
         } ?: return@withContext
         if (active.authType == AuthType.PASSWORD.name && active.encryptedCredential.isNotBlank() &&

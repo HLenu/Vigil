@@ -1,64 +1,51 @@
 package dev.vigil.komari.data.remote
 
-import dev.vigil.komari.domain.model.AuthType
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import dev.vigil.komari.data.local.entity.PanelEntity
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-data class PanelSession(
-    val panelId: Long,
-    val baseUrl: String,
-    val sessionToken: String,
-    val authType: AuthType = AuthType.PASSWORD,
-)
+/** A slow panel must never hold up another panel or a user's switch/removal. */
+class SessionManager(
+    private val now: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+    private class Session(
+        val url: String,
+        val authType: String,
+        val credential: String,
+        val token: String,
+        val verifiedAt: Long,
+    )
 
-/**
- * Multi-panel-ready in-memory session pool keyed by panelId.
- * Holds only runtime tokens/API keys; persistent credentials live encrypted in Room via KeyStore.
- */
-class SessionManager {
+    private val sessions = ConcurrentHashMap<Long, Session>()
+    private val checks = ConcurrentHashMap<Long, Mutex>()
 
-    private val sessionsByPanel = ConcurrentHashMap<Long, PanelSession>()
+    suspend fun <T> checking(id: Long, block: suspend () -> T): T =
+        checks.computeIfAbsent(id) { Mutex() }.withLock { block() }
 
-    private val _activeSession = MutableStateFlow<PanelSession?>(null)
-    val activeSession: StateFlow<PanelSession?> = _activeSession.asStateFlow()
+    fun remember(panel: PanelEntity, token: String) {
+        if (panel.encryptedCredential.isBlank() || token.isBlank()) {
+            forget(panel.id)
+            return
+        }
+        sessions[panel.id] = Session(panel.baseUrl, panel.authType, panel.encryptedCredential, token, now())
+    }
 
-    fun setSession(
-        panelId: Long,
-        baseUrl: String,
-        sessionToken: String,
-        authType: AuthType = AuthType.PASSWORD,
-        makeActive: Boolean = true,
-    ) {
-        val session = PanelSession(
-            panelId = panelId,
-            baseUrl = baseUrl.trimEnd('/'),
-            sessionToken = sessionToken,
-            authType = authType,
-        )
-        sessionsByPanel[panelId] = session
-        if (makeActive) {
-            _activeSession.value = session
+    fun verifiedToken(panel: PanelEntity): String? {
+        val session = sessions[panel.id] ?: return null
+        return session.token.takeIf {
+            session.url == panel.baseUrl && session.authType == panel.authType &&
+                session.credential == panel.encryptedCredential &&
+                now() - session.verifiedAt in 0L until 120_000L
         }
     }
 
-    fun getSession(panelId: Long): PanelSession? = sessionsByPanel[panelId]
-
-    fun removeSession(panelId: Long) {
-        sessionsByPanel.remove(panelId)
-        if (_activeSession.value?.panelId == panelId) {
-            _activeSession.value = null
-        }
+    fun forget(id: Long) {
+        sessions.remove(id)
     }
 
-    fun clearSession() {
-        sessionsByPanel.clear()
-        _activeSession.value = null
+    fun removed(id: Long) {
+        forget(id)
+        checks.remove(id)
     }
-
-    fun getSessionToken(): String? = _activeSession.value?.sessionToken
-    fun getBaseUrl(): String? = _activeSession.value?.baseUrl
-    fun getPanelId(): Long? = _activeSession.value?.panelId
-    fun getAuthType(): AuthType? = _activeSession.value?.authType
 }
