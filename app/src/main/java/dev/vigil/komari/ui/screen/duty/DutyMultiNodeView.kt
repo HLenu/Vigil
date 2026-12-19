@@ -96,21 +96,17 @@ fun DutyMultiNodeView(
             .fillMaxWidth()
             .padding(horizontal = VigilMetrics.PagePadding),
     ) {
-        // 1. Offline / cache banner
-        if (state.fromCache && state.lastUpdatedMs > 0L) {
-            item("offline-banner") {
+        if (state.nodes.isEmpty()) {
+            if (!state.isLoading) item("empty") {
                 QuietBanner(
-                    text = stringResource(
-                        R.string.duty_offline_banner,
-                        Formatters.relativeMinutes(state.lastUpdatedMs, english = english),
-                    ),
-                    accentColor = colors.warn,
-                    tintColor = colors.warnTint,
-                    actionLabel = if (english) "Retry" else "重试",
+                    text = stringResource(if (state.fromCache) R.string.duty_unavailable else R.string.duty_empty),
+                    accentColor = colors.ink,
+                    tintColor = colors.surfaceRaised,
+                    actionLabel = stringResource(R.string.routes_refresh),
                     onAction = { onEvent(DutyContract.Event.Refresh) },
                 )
-                Spacer(Modifier.height(10.dp))
             }
+            return@LazyColumn
         }
 
         // 2. First-run archive notice
@@ -133,9 +129,14 @@ fun DutyMultiNodeView(
         // 3. Status sentence hero
         item("status-hero") {
             Spacer(Modifier.height(6.dp))
-            if (hasIssues) {
+            if (state.fromCache || hasIssues || state.attentionItems.isNotEmpty()) {
+                val headline = when {
+                    state.fromCache -> stringResource(R.string.duty_stale)
+                    hasIssues -> stringResource(R.string.duty_need_attention, state.attentionCount)
+                    else -> stringResource(R.string.duty_maintenance, state.attentionItems.size)
+                }
                 Text(
-                    text = stringResource(R.string.duty_need_attention, state.attentionCount),
+                    text = headline,
                     style = VigilTextStyles.StatusHeadline,
                     color = if (state.attentionItems.any { !it.isSilenced && it.severity == EventSeverity.CRIT }) {
                         colors.crit
@@ -364,17 +365,6 @@ fun DutyMultiNodeView(
                     )
                     HairlineDivider()
                 }
-            }
-        }
-
-        if (state.nodes.isEmpty() && !state.isLoading) {
-            item("empty") {
-                Text(
-                    text = stringResource(R.string.duty_empty),
-                    style = VigilTextStyles.Body,
-                    color = colors.inkMuted,
-                    modifier = Modifier.padding(vertical = 24.dp),
-                )
             }
         }
 

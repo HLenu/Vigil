@@ -185,7 +185,7 @@ object AlertEvaluator {
             for (ping in node.latestPings) {
                 val pKey = "ping:${node.uuid}:${ping.taskKey}"
                 val prevPing = nextStates[pKey] ?: AlertRuleState(pKey)
-                val failedNow = ping.latest <= 0.0 || ping.loss >= 100.0
+                val failedNow = ping.latest < 0.0 || ping.loss >= 100.0
                 if (failedNow) {
                     val streak = prevPing.consecutiveFailures + 1
                     val shouldFire = streak >= config.pingFailStreakThreshold &&

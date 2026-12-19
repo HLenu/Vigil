@@ -54,6 +54,9 @@ import dev.vigil.komari.ui.components.QuietOutlinedButton
 import dev.vigil.komari.ui.components.SectionHeader
 import dev.vigil.komari.ui.components.StatusDot
 import dev.vigil.komari.ui.components.SyncedMetricChart
+import dev.vigil.komari.ui.components.bandPoints
+import dev.vigil.komari.ui.components.healthStates
+import dev.vigil.komari.ui.components.metricLine
 import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
@@ -189,6 +192,16 @@ fun NodeDetailScreen(
                 .weight(1f)
                 .padding(horizontal = VigilMetrics.PagePadding),
         ) {
+            if (state.fromCache && !state.isLoading) {
+                item("history-source") {
+                    val message = if (state.updatedAtMs > 0L) {
+                        stringResource(R.string.routes_cached, Formatters.dateTimeShort(state.updatedAtMs))
+                    } else {
+                        stringResource(R.string.detail_history_unavailable)
+                    }
+                    Text(message, style = VigilTextStyles.Caption, color = colors.warn)
+                }
+            }
             if (node != null) {
                 item("meta") {
                     Row(
@@ -403,37 +416,30 @@ fun NodeDetailScreen(
                     Spacer(Modifier.height(10.dp))
                     SectionHeader(label = stringResource(R.string.detail_routes))
                 }
-                items(state.routes, key = { "route-${it.task.id}" }) { route ->
+                items(state.routes, key = { "route-${it.taskId}" }) { route ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = route.task.name,
-                                style = VigilTextStyles.BodyStrong,
-                                color = colors.ink,
-                            )
-                            Text(
-                                text = "p50 ${route.p50.toInt()} · p95 ${route.p95.toInt()} · loss ${String.format("%.1f", route.lossPercent)}%",
-                                style = VigilTextStyles.MonoSmall,
-                                color = if (route.lossPercent >= 5.0) colors.crit else colors.inkMuted,
-                            )
+                        if (route.sampled) {
+                            Text(stringResource(R.string.routes_sampled), style = VigilTextStyles.Caption, color = colors.warn)
                         }
+                        Text(route.target, style = VigilTextStyles.BodyStrong, color = colors.ink)
+                        Text(
+                            text = route.stats.metricLine(),
+                            style = VigilTextStyles.MonoSmall,
+                            color = if ((route.stats.lossPercent ?: 0.0) >= 5.0) colors.crit else colors.inkMuted,
+                        )
                         Spacer(Modifier.height(6.dp))
                         HealthBar(
-                            buckets = route.buckets,
+                            buckets = route.stats.healthStates(),
                             modifier = Modifier.fillMaxWidth(),
                             barHeight = 10.dp,
                         )
                         Spacer(Modifier.height(6.dp))
                         BandChart(
-                            points = route.bandPoints,
+                            points = route.stats.bandPoints(),
                             modifier = Modifier.fillMaxWidth(),
                             height = 76.dp,
                         )

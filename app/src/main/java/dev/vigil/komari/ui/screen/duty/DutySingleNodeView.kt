@@ -59,10 +59,11 @@ fun DutySingleNodeView(
         item("hero") {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (hasIssue) {
-                    stringResource(R.string.single_attention, node.name)
-                } else {
-                    stringResource(R.string.single_healthy, node.name)
+                text = when {
+                    state.fromCache -> node.name + " · " + stringResource(R.string.duty_stale)
+                    state.attentionItems.any { it.isSilenced } -> node.name + " · " + stringResource(R.string.duty_silenced_tag)
+                    hasIssue -> stringResource(R.string.single_attention, node.name)
+                    else -> stringResource(R.string.single_healthy, node.name)
                 },
                 style = VigilTextStyles.StatusHeadline,
                 color = headlineColor,
@@ -182,12 +183,12 @@ fun DutySingleNodeView(
                 SectionHeader(label = stringResource(R.string.single_routes))
             }
             items(node.latestPings, key = { "ping-${it.taskKey}" }) { ping ->
-                val bars = state.singleNodeRouteBars[ping.name]
+                val bars = state.singleNodeRouteBars[ping.taskKey]
                     ?: List(24) { HealthBucketState.NO_DATA }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onEvent(DutyContract.Event.OpenNode(node.uuid)) }
+                        .clickable { onEvent(DutyContract.Event.TabSelected(DutyTab.ROUTES)) }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

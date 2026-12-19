@@ -6,9 +6,7 @@ import dev.vigil.komari.core.mvi.UiState
 import dev.vigil.komari.domain.model.DerivedEvent
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.model.PanelInstance
-import dev.vigil.komari.domain.model.PingTask
-import dev.vigil.komari.ui.components.BandPoint
-import dev.vigil.komari.ui.components.HealthBucketState
+import dev.vigil.komari.domain.model.RouteSummary
 
 enum class DetailTimeRange(val hours: Int, val labelZh: String, val labelEn: String) {
     LIVE(0, "实时", "Live"),
@@ -28,15 +26,6 @@ data class AlignedSeries(
     val udp: List<Double?> = emptyList(),
 )
 
-data class RouteBandSummary(
-    val task: PingTask,
-    val p50: Double,
-    val p95: Double,
-    val lossPercent: Double,
-    val buckets: List<HealthBucketState>,
-    val bandPoints: List<BandPoint>,
-)
-
 object NodeDetailContract {
 
     data class State(
@@ -44,7 +33,7 @@ object NodeDetailContract {
         val panel: PanelInstance? = null,
         val timeRange: DetailTimeRange = DetailTimeRange.H24,
         val series: AlignedSeries = AlignedSeries(),
-        val routes: List<RouteBandSummary> = emptyList(),
+        val routes: List<RouteSummary> = emptyList(),
         val events: List<DerivedEvent> = emptyList(),
         val scrubIndex: Int? = null,
         val highlightRangeMs: LongRange? = null,

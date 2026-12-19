@@ -44,6 +44,16 @@ data class NodeTrafficSummary(
     val dailySeries: List<DailyTrafficPoint>,
 )
 
+data class PingSummary(
+    val p50: Double?,
+    val p95: Double?,
+    val lossPercent: Double?,
+    val attempts: Int,
+    val buckets: List<NetworkBucket>,
+) {
+    val coveredBuckets: Int get() = buckets.count { it.sampleCount > 0 }
+}
+
 data class NetworkBucket(
     val startEpochMs: Long,
     val endEpochMs: Long,
@@ -225,59 +235,57 @@ object MonitorAnalytics {
         nowMs: Long = System.currentTimeMillis(),
         windowHours: Int = 24,
         bucketCount: Int = 24,
-    ): List<NetworkBucket> {
+    ): List<NetworkBucket> = summarizePing(records, nowMs, windowHours, bucketCount).buckets
+
+    /** Quantiles are taken over successful probes, never over hourly quantiles. */
+    fun summarizePing(
+        records: List<PingRecord>,
+        nowMs: Long,
+        windowHours: Int = 24,
+        bucketCount: Int = 24,
+    ): PingSummary {
         val count = bucketCount.coerceAtLeast(1)
-        val windowMs = windowHours * 3_600_000L
-        val startMs = nowMs - windowMs
-        val bucketMs = windowMs / count
-
-        val parsed = records.mapNotNull { rec ->
-            parseIsoInstant(rec.time)?.toEpochMilli()?.let { it to rec.value }
-        }.filter { (ts, _) -> ts in startMs..nowMs }
-
-        val result = ArrayList<NetworkBucket>(count)
-        for (i in 0 until count) {
-            val bStart = startMs + i * bucketMs
-            val bEnd = if (i == count - 1) nowMs + 1 else bStart + bucketMs
-            val items = parsed.filter { (ts, _) -> ts >= bStart && ts < bEnd }
-            if (items.isEmpty()) {
-                result.add(
-                    NetworkBucket(
-                        startEpochMs = bStart,
-                        endEpochMs = bEnd,
-                        avgMs = 0.0,
-                        p10Ms = 0.0,
-                        p50Ms = 0.0,
-                        p90Ms = 0.0,
-                        lossRate = 0.0,
-                        sampleCount = 0,
-                        failCount = 0,
-                    )
-                )
-            } else {
-                val okSorted = items.map { it.second }.filter { it > 0.0 }.sorted()
-                val fails = items.size - okSorted.size
-                val avg = if (okSorted.isNotEmpty()) okSorted.average() else -1.0
-                val p10 = if (okSorted.isNotEmpty()) percentile(okSorted, 0.10) else -1.0
-                val p50 = if (okSorted.isNotEmpty()) percentile(okSorted, 0.50) else -1.0
-                val p90 = if (okSorted.isNotEmpty()) percentile(okSorted, 0.90) else -1.0
-                val loss = fails.toDouble() / items.size * 100.0
-                result.add(
-                    NetworkBucket(
-                        startEpochMs = bStart,
-                        endEpochMs = bEnd,
-                        avgMs = avg,
-                        p10Ms = p10,
-                        p50Ms = p50,
-                        p90Ms = p90,
-                        lossRate = loss,
-                        sampleCount = items.size,
-                        failCount = fails,
-                    )
-                )
-            }
+        val windowMs = windowHours.coerceAtLeast(1) * 3_600_000L
+        val start = nowMs - windowMs
+        val width = (windowMs / count).coerceAtLeast(1L)
+        val groups = List(count) { mutableListOf<Double>() }
+        val successes = mutableListOf<Double>()
+        var attempts = 0
+        for (record in records) {
+            if (!record.value.isFinite()) continue
+            val time = parseIsoInstant(record.time)?.toEpochMilli() ?: continue
+            if (time !in start..nowMs) continue
+            val index = ((time - start) / width).coerceAtMost(count - 1L).toInt()
+            groups[index].add(record.value)
+            // Komari rounds sub-millisecond probes to zero. Negative values alone signal loss.
+            if (record.value >= 0.0) successes.add(record.value)
+            attempts++
         }
-        return result
+        val buckets = groups.mapIndexed { i, group ->
+            val ok = group.filter { it >= 0.0 }.sorted()
+            val failed = group.size - ok.size
+            val absent = if (group.isEmpty()) 0.0 else -1.0
+            fun quantile(q: Double) = if (ok.isEmpty()) absent else percentile(ok, q)
+            NetworkBucket(
+                startEpochMs = start + i * width,
+                endEpochMs = if (i == count - 1) nowMs + 1 else start + (i + 1) * width,
+                avgMs = if (ok.isEmpty()) absent else ok.average(),
+                p10Ms = quantile(0.10),
+                p50Ms = quantile(0.50),
+                p90Ms = quantile(0.90),
+                lossRate = if (group.isEmpty()) 0.0 else 100.0 * failed / group.size,
+                sampleCount = group.size,
+                failCount = failed,
+            )
+        }
+        successes.sort()
+        return PingSummary(
+            p50 = if (successes.isEmpty()) null else percentile(successes, 0.50),
+            p95 = if (successes.isEmpty()) null else percentile(successes, 0.95),
+            lossPercent = if (attempts == 0) null else 100.0 * (attempts - successes.size) / attempts,
+            attempts = attempts,
+            buckets = buckets,
+        )
     }
 
     fun recommendBestNode(stats: List<NodeTaskNetworkStats>): RecommendedNodeResult? {

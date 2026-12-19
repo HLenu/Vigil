@@ -6,6 +6,7 @@ import dev.vigil.komari.domain.model.LoadRecord
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.model.PanelCapabilities
 import dev.vigil.komari.domain.model.PanelInstance
+import dev.vigil.komari.domain.model.PingHistory
 import dev.vigil.komari.domain.model.PingRecord
 import dev.vigil.komari.domain.model.PingTask
 import kotlinx.coroutines.flow.Flow
@@ -68,6 +69,7 @@ interface NodeRepository {
     suspend fun refreshNodes(panel: PanelInstance): NodeSnapshotResult
     fun observeLiveStatuses(panel: PanelInstance, pollIntervalMs: Long = 3_000L): Flow<Map<String, Node>>
     suspend fun loadNodeHistory(panel: PanelInstance, nodeUuid: String, hours: Int): NodeRecordsResult
+    suspend fun loadRouteHistory(panel: PanelInstance, nodeUuid: String, windowEndMs: Long): PingHistory
     suspend fun loadRecentSeries(panel: PanelInstance, nodeUuid: String): List<LoadRecord>
 }
 

@@ -16,6 +16,7 @@ import dev.vigil.komari.domain.repository.NodeRepository
 import dev.vigil.komari.domain.repository.PanelRepository
 import dev.vigil.komari.ui.screen.detail.NodeDetailViewModel
 import dev.vigil.komari.ui.screen.duty.DutyViewModel
+import dev.vigil.komari.ui.screen.routes.RoutesViewModel
 import dev.vigil.komari.ui.screen.onboarding.OnboardingViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -76,6 +77,7 @@ val appModule = module {
     single<LocalDutyRepository> { LocalDutyRepositoryImpl(get()) }
 
     viewModel { OnboardingViewModel(get(), get()) }
+    viewModel { RoutesViewModel(get()) }
     viewModel { DutyViewModel(get(), get(), get(), get()) }
     viewModel { params ->
         NodeDetailViewModel(

@@ -43,7 +43,7 @@
 
     <!-- Duty Home -->
     <string name="duty_all_clear">一切正常</string>
-    <string name="duty_all_clear_sub">%1$d 台在线 · 过去 24 小时无异常</string>
+    <string name="duty_all_clear_sub">%1$d 台在线 · 近 24 小时观测，斜纹为缺测</string>
     <string name="duty_need_attention">%1$d 台需要关注</string>
     <string name="duty_section_attention">需要关注</string>
     <string name="duty_section_today">今天</string>
@@ -57,7 +57,7 @@
     <string name="duty_action_pin">置顶</string>
     <string name="duty_action_unpin">取消置顶</string>
     <string name="duty_silenced_tag">维护中</string>
-    <string name="duty_offline_banner">离线 · 显示缓存（%1$s）</string>
+    <string name="duty_offline_banner">显示上次记录（%1$s）</string>
     <string name="duty_archive_banner">历史归档提示：当前面板仅保留 %1$dh 记录，本机归档引擎将在首发版自动接续更早历史。</string>
     <string name="duty_got_it">知道了</string>
     <string name="duty_search_hint">搜索节点名称或分组</string>
@@ -105,8 +105,34 @@
     <string name="sheet_capabilities">探测能力</string>
 
     <!-- Placeholder Tabs -->
-    <string name="placeholder_routes_title">线路对比（首发版开放）</string>
-    <string name="placeholder_routes_desc">支持选定 Ping 目标后并排对比 2–4 台节点的 p50 / p10–p90 带状延迟与丢包刻度。\n提示：Komari 测量方向为「节点 → 目标」，而非手机到节点。</string>
     <string name="placeholder_traffic_title">月底流量预测（首发版开放）</string>
     <string name="placeholder_traffic_desc">将基于本机滚动归档与近期 14 天中位数 / P25–P75 区间计算月底用量与预计耗尽日期。</string>
+
+    <string name="routes_metrics">p50 %1$s ms · p95 %2$s ms · 丢包 %3$s%%</string>
+    <string name="routes_loading">正在读取线路 %1$d / %2$d</string>
+    <string name="routes_refresh">刷新</string>
+    <string name="routes_failed">%1$d 台节点读取失败，未计入对比。</string>
+    <string name="routes_no_nodes">暂无节点，刷新后重试。</string>
+    <string name="routes_error">暂时无法读取 Ping 记录，请检查网络和面板会话。</string>
+    <string name="routes_empty">暂无 Ping 记录。请确认面板已配置 Ping 任务并启用记录。</string>
+    <string name="routes_single">%1$s 到各目标</string>
+    <string name="routes_legend">纵轴 0–%1$d ms · 实线 p50，阴影 p10–p90，红刻度为丢包，斜纹为缺测。</string>
+    <string name="routes_select">选择对比项（%1$d/4）</string>
+    <string name="routes_p95">按 p95 ↑</string>
+    <string name="routes_loss">按丢包 ↑</string>
+    <string name="routes_direction">Komari 测量方向为节点 → 目标，手机不参与测速。</string>
+    <string name="routes_target">目标  %1$s · %2$d 台节点</string>
+    <string name="routes_interval">每 %1$d 秒</string>
+    <string name="routes_better">%1$s 在实测时段占优，p95 和丢包率均不高于另一条线路。</string>
+    <string name="routes_tie">两条线路的 p95 和丢包率相同。</string>
+    <string name="routes_tradeoff">一条线路 p95 更低，另一条丢包更少。</string>
+    <string name="routes_uncertain">样本不足、时段不一致或含缓存，暂不判断优劣。</string>
+    <string name="routes_detail">详情 ›</string>
+    <string name="routes_samples">%1$d 次探测 · 有记录的小时数 %2$d/24</string>
+    <string name="routes_cached">详情缓存 · %1$s</string>
+    <string name="duty_stale">当前状态未知</string>
+    <string name="duty_unavailable">无法获取节点，请检查连接或重新登录。</string>
+    <string name="duty_maintenance">%1$d 台异常已静默</string>
+    <string name="routes_sampled">面板仅返回部分样本，统计值仅代表所示样本。</string>
+    <string name="detail_history_unavailable">无法读取该时段的历史记录，暂无可用缓存。</string>
 </resources>

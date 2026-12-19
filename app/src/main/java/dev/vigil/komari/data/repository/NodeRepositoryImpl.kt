@@ -11,10 +11,12 @@ import dev.vigil.komari.data.remote.dto.ManagedClientSummaryDto
 import dev.vigil.komari.data.remote.dto.NodeInfoDto
 import dev.vigil.komari.data.remote.dto.NodeStatusDto
 import dev.vigil.komari.data.remote.dto.PingDetailDto
+import dev.vigil.komari.data.remote.dto.PingRecordsResponseDto
 import dev.vigil.komari.domain.model.LoadRecord
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.model.PanelInstance
 import dev.vigil.komari.domain.model.PingDetail
+import dev.vigil.komari.domain.model.PingHistory
 import dev.vigil.komari.domain.model.PingRecord
 import dev.vigil.komari.domain.model.PingTask
 import dev.vigil.komari.domain.repository.NodeRecordsResult
@@ -168,6 +170,27 @@ class NodeRepositoryImpl(
         }
     }
 
+    // Request only Ping data for fleet comparisons. Never overwrite a detail cache
+    // with a partial history that lacks load records.
+    override suspend fun loadRouteHistory(panel: PanelInstance, nodeUuid: String, windowEndMs: Long): PingHistory =
+        withContext(Dispatchers.IO) {
+            try {
+                val token = panelRepository.ensureSession(panel) ?: throw RpcException(401, "Session expired")
+                rpcService.getPingRecords(panel.baseUrl, token, nodeUuid, 24, panel.authType, windowEndMs)
+                    .toHistory(nodeUuid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val cached = cacheDao.getNodeHistory(panel.id, nodeUuid, 24) ?: throw e
+                val payload = json.decodeFromString(CachedHistoryPayload.serializer(), cached.payloadJson)
+                PingHistory(
+                    payload.pingTasks.map { it.toDomain() },
+                    payload.pingRecords.map { it.toDomain() },
+                    cached.updatedAtMs,
+                )
+            }
+        }
+
     override suspend fun loadNodeHistory(
         panel: PanelInstance,
         nodeUuid: String,
@@ -226,34 +249,7 @@ class NodeRepositoryImpl(
                     temp = dto.temp,
                 )
             }
-            val taskNames = pingDto.tasks.associate { it.id to it.name }
-            val pingTasks = pingDto.tasks.map {
-                PingTask(
-                    id = it.id,
-                    name = it.name,
-                    interval = it.interval,
-                    latest = it.latest,
-                    min = it.min,
-                    max = it.max,
-                    avg = it.avg,
-                    loss = it.loss,
-                    p50 = it.p50,
-                    p99 = it.p99,
-                    type = it.type,
-                    total = it.total,
-                    p99p50Ratio = it.p99p50Ratio,
-                )
-            }
-            val pingRecords = pingDto.records
-                .filter { it.client == nodeUuid || it.client.isBlank() }
-                .map {
-                    PingRecord(
-                        taskId = it.taskId,
-                        taskName = taskNames[it.taskId].orEmpty(),
-                        time = it.time,
-                        value = it.value,
-                    )
-                }
+            val (pingTasks, pingRecords) = pingDto.toHistory(nodeUuid)
 
             val now = System.currentTimeMillis()
             val payload = CachedHistoryPayload(
@@ -548,3 +544,35 @@ private fun PingRecord.toCached() = CachedPingRecord(taskId, taskName, time, val
 private fun CachedPingRecord.toDomain() = PingRecord(taskId, taskName, time, value)
 private fun PingTask.toCached() = CachedPingTask(id, name, interval, latest, min, max, avg, loss, p50, p99, type, total, p99p50Ratio)
 private fun CachedPingTask.toDomain() = PingTask(id, name, interval, latest, min, max, avg, loss, p50, p99, type, total, p99p50Ratio)
+
+internal fun PingRecordsResponseDto.toHistory(nodeUuid: String): PingHistory {
+    val taskNames = tasks.associate { it.id to it.name }
+    val pingTasks = tasks.map {
+        PingTask(
+            id = it.id,
+            name = it.name,
+            interval = it.interval,
+            latest = it.latest,
+            min = it.min,
+            max = it.max,
+            avg = it.avg,
+            loss = it.loss,
+            p50 = it.p50,
+            p99 = it.p99,
+            type = it.type,
+            total = it.total,
+            p99p50Ratio = it.p99p50Ratio,
+        )
+    }
+    val pingRecords = records
+        .filter { it.client == nodeUuid || it.client.isBlank() }
+        .map {
+            PingRecord(
+                taskId = it.taskId,
+                taskName = taskNames[it.taskId].orEmpty(),
+                time = it.time,
+                value = it.value,
+            )
+        }
+    return PingHistory(pingTasks, pingRecords)
+}

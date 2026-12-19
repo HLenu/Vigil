@@ -20,6 +20,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -132,10 +133,15 @@ class KomariRpcService(private val httpClient: HttpClient) {
         uuid: String,
         hours: Int,
         authType: AuthType = AuthType.PASSWORD,
+        windowEndMs: Long? = null,
     ): PingRecordsResponseDto {
         val params = buildJsonObject {
             put("uuid", uuid)
             put("type", "ping")
+            if (windowEndMs != null) {
+                put("start", Instant.ofEpochMilli(windowEndMs - hours * 3_600_000L).toString())
+                put("end", Instant.ofEpochMilli(windowEndMs).toString())
+            }
             put("hours", hours)
         }
         val envelope = callRpcHttp(baseUrl, sessionToken, "common:getRecords", params, authType)

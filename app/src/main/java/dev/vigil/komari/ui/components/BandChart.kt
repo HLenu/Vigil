@@ -37,6 +37,7 @@ fun BandChart(
     height: Dp = 104.dp,
     lineColor: Color? = null,
     bandColor: Color? = null,
+    sharedMaxMs: Double? = null,
 ) {
     val colors = VigilThemeTokens.colors
     val strokeColor = lineColor ?: colors.ink
@@ -50,7 +51,7 @@ fun BandChart(
         val topPad = 6.dp.toPx()
         val plotHeight = (axisBottom - topPad).coerceAtLeast(1f)
         val validMax = points.mapNotNull { it.p90 ?: it.p50 }.maxOrNull()?.takeIf { it > 0 } ?: 100.0
-        val yMax = (validMax * 1.15).coerceAtLeast(10.0)
+        val yMax = sharedMaxMs ?: (validMax * 1.15).coerceAtLeast(10.0)
         val stepX = if (count > 1) size.width / (count - 1).toFloat() else size.width
 
         // Subtle horizontal baseline and mid grid
@@ -77,7 +78,7 @@ fun BandChart(
         var segStart = -1
         for (i in 0..count) {
             val hasData = i < count && points[i].p50 != null
-            if (i < count && !hasData) {
+            if (i < count && !hasData && points[i].lossPercent == 0.0) {
                 val x0 = (i - 0.5f).coerceAtLeast(0f) * stepX
                 val x1 = (i + 0.5f).coerceAtMost((count - 1).coerceAtLeast(1).toFloat()) * stepX
                 clipRect(left = x0, top = topPad, right = x1, bottom = axisBottom) {

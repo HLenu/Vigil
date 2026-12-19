@@ -8,19 +8,20 @@ import dev.vigil.komari.domain.model.DemoFixtures
 import dev.vigil.komari.domain.model.DemoScenario
 import dev.vigil.komari.domain.model.EventDerivation
 import dev.vigil.komari.domain.model.LoadRecord
-import dev.vigil.komari.domain.model.MonitorAnalytics
 import dev.vigil.komari.domain.model.Node
+import dev.vigil.komari.domain.model.PingHistory
 import dev.vigil.komari.domain.model.PingRecord
 import dev.vigil.komari.domain.model.PingTask
+import dev.vigil.komari.domain.model.summaries
 import dev.vigil.komari.domain.repository.LocalDutyRepository
 import dev.vigil.komari.domain.repository.NodeRepository
 import dev.vigil.komari.domain.repository.PanelRepository
-import dev.vigil.komari.ui.components.BandPoint
-import dev.vigil.komari.ui.components.HealthBucketState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class NodeDetailViewModel(
     private val nodeUuid: String,
@@ -36,6 +37,7 @@ class NodeDetailViewModel(
     NodeDetailContract.State()
 ) {
 
+    private var historyJob: Job? = null
     private var liveStatusJob: Job? = null
     private val demoScenario: DemoScenario =
         DemoScenario.entries.firstOrNull { it.name == demoScenarioKey } ?: DemoScenario.MULTI_ANOMALY
@@ -78,9 +80,10 @@ class NodeDetailViewModel(
     }
 
     private fun load(range: DetailTimeRange, forceRefreshNode: Boolean = false) {
+        historyJob?.cancel()
         liveStatusJob?.cancel()
         setState { copy(isLoading = true) }
-        viewModelScope.launch {
+        historyJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             val resolvedLang = prefsRepository.preferencesFlow.first().languageTag
             val english = resolvedLang.startsWith("en")
@@ -92,7 +95,7 @@ class NodeDetailViewModel(
                     .firstOrNull { it.uuid == nodeUuid }
                 val effectiveHours = if (range == DetailTimeRange.LIVE) 1 else range.hours
                 val loadRecs = DemoFixtures.loadRecordsFor(nodeUuid, effectiveHours, now)
-                val (tasks, pingRecs) = DemoFixtures.pingDataFor(nodeUuid, if (range == DetailTimeRange.LIVE) 6 else range.hours, now)
+                val (tasks, pingRecs) = DemoFixtures.pingDataFor(nodeUuid, if (range == DetailTimeRange.LIVE) 6 else range.hours, now, demoScenario)
                 val events = node?.let {
                     EventDerivation.deriveFromHistory(panel.id, it, loadRecs, pingRecs, now, english)
                 }.orEmpty()
@@ -101,7 +104,7 @@ class NodeDetailViewModel(
                         panel = panel,
                         node = node,
                         series = buildAlignedSeriesWithGaps(loadRecs),
-                        routes = buildRouteSummaries(tasks, pingRecs, now, if (range == DetailTimeRange.LIVE) 6 else range.hours),
+                        routes = PingHistory(tasks, pingRecs).summaries(now, if (range == DetailTimeRange.LIVE) 6 else range.hours),
                         events = events,
                         isLoading = false,
                         fromCache = false,
@@ -144,14 +147,14 @@ class NodeDetailViewModel(
                 val pingHistory = nodeRepository.loadNodeHistory(panel, nodeUuid, 6)
                 pingRecs = pingHistory.pingRecords
                 pingTasks = pingHistory.pingTasks
-                fromCache = loadRecs.isEmpty() && pingHistory.fromCache
-                updatedAtMs = if (loadRecs.isNotEmpty()) now else pingHistory.updatedAtMs
+                fromCache = pingHistory.fromCache
+                updatedAtMs = pingHistory.updatedAtMs
                 liveStatusJob = viewModelScope.launch {
                     nodeRepository.observeLiveStatuses(panel, pollIntervalMs = 3_000L)
                         .catch { /* keep last snapshot visible */ }
                         .collect { map ->
                             map[nodeUuid]?.let { liveNode ->
-                                setState { copy(node = liveNode, fromCache = false, updatedAtMs = System.currentTimeMillis()) }
+                                setState { copy(node = liveNode) }
                             }
                         }
                 }
@@ -164,14 +167,22 @@ class NodeDetailViewModel(
                 updatedAtMs = res.updatedAtMs
             }
 
-            val derived = if (node != null) {
-                EventDerivation.deriveFromHistory(panel.id, node, loadRecs, pingRecs, now, english)
-            } else emptyList()
+            val (aligned, routes, derived) = withContext(Dispatchers.Default) {
+                val events = node?.let {
+                    EventDerivation.deriveFromHistory(panel.id, it, loadRecs, pingRecs, now, english)
+                }.orEmpty()
+                val pingHours = if (range == DetailTimeRange.LIVE) 6 else range.hours
+                Triple(
+                    buildAlignedSeriesWithGaps(loadRecs),
+                    PingHistory(pingTasks, pingRecs).summaries(now, pingHours),
+                    events,
+                )
+            }
 
             setState {
                 copy(
-                    series = buildAlignedSeriesWithGaps(loadRecs),
-                    routes = buildRouteSummaries(pingTasks, pingRecs, now, if (range == DetailTimeRange.LIVE) 6 else range.hours),
+                    series = aligned,
+                    routes = routes,
                     events = derived,
                     isLoading = false,
                     fromCache = fromCache,
@@ -260,54 +271,5 @@ class NodeDetailViewModel(
         }
 
         return AlignedSeries(ts, cpu, mem, disk, netIn, netOut, tcp, udp)
-    }
-
-    private fun buildRouteSummaries(
-        tasks: List<PingTask>,
-        records: List<PingRecord>,
-        nowMs: Long,
-        windowHours: Int,
-    ): List<RouteBandSummary> {
-        if (tasks.isEmpty() && records.isEmpty()) return emptyList()
-        val grouped = records.groupBy { it.taskId }
-        val resolvedTasks = if (tasks.isNotEmpty()) {
-            tasks
-        } else {
-            grouped.keys.map { id ->
-                val name = grouped[id]?.firstOrNull()?.taskName?.ifBlank { "#$id" } ?: "#$id"
-                PingTask(id = id, name = name, interval = 60, latest = 0.0, min = 0.0, max = 0.0, avg = 0.0, loss = 0.0, p50 = 0.0, p99 = 0.0)
-            }
-        }
-        return resolvedTasks.map { task ->
-            val taskRecs = grouped[task.id].orEmpty()
-            val buckets = MonitorAnalytics.buildNetworkBuckets(
-                records = taskRecs,
-                nowMs = nowMs,
-                windowHours = windowHours.coerceAtLeast(1),
-                bucketCount = 24,
-            )
-            val okSorted = taskRecs.map { it.value }.filter { it > 0.0 }.sorted()
-            val fails = taskRecs.size - okSorted.size
-            val p50 = if (okSorted.isNotEmpty()) MonitorAnalytics.percentile(okSorted, 0.50) else task.p50
-            val p95 = if (okSorted.isNotEmpty()) MonitorAnalytics.percentile(okSorted, 0.95) else task.p99
-            val loss = if (taskRecs.isNotEmpty()) fails.toDouble() / taskRecs.size * 100.0 else task.loss
-
-            val healthStates = buckets.map { b ->
-                when {
-                    b.sampleCount == 0 -> HealthBucketState.NO_DATA
-                    b.lossRate >= 5.0 -> HealthBucketState.CRIT
-                    b.lossRate > 0.0 -> HealthBucketState.WARN
-                    else -> HealthBucketState.NORMAL
-                }
-            }
-            val bandPoints = buckets.map { b ->
-                if (b.sampleCount == 0 || b.p50Ms < 0.0) {
-                    BandPoint(b.startEpochMs, null, null, null, lossPercent = b.lossRate)
-                } else {
-                    BandPoint(b.startEpochMs, b.p10Ms, b.p50Ms, b.p90Ms, lossPercent = b.lossRate)
-                }
-            }
-            RouteBandSummary(task, p50, p95, loss, healthStates, bandPoints)
-        }
     }
 }

@@ -18,15 +18,6 @@ import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
 
 @Composable
-fun RoutesPlaceholderPane(modifier: Modifier = Modifier) {
-    MilestonePlaceholderPane(
-        title = stringResource(R.string.placeholder_routes_title),
-        description = stringResource(R.string.placeholder_routes_desc),
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun TrafficPlaceholderPane(modifier: Modifier = Modifier) {
     MilestonePlaceholderPane(
         title = stringResource(R.string.placeholder_traffic_title),

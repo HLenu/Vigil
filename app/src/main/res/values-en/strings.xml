@@ -43,7 +43,7 @@
 
     <!-- Duty Home -->
     <string name="duty_all_clear">All clear</string>
-    <string name="duty_all_clear_sub">%1$d online · no anomalies in 24h</string>
+    <string name="duty_all_clear_sub">%1$d online · 24h observations, hatching marks gaps</string>
     <string name="duty_need_attention">%1$d need attention</string>
     <string name="duty_section_attention">Needs attention</string>
     <string name="duty_section_today">Today</string>
@@ -57,7 +57,7 @@
     <string name="duty_action_pin">Pin</string>
     <string name="duty_action_unpin">Unpin</string>
     <string name="duty_silenced_tag">Silenced</string>
-    <string name="duty_offline_banner">Offline · showing cache (%1$s)</string>
+    <string name="duty_offline_banner">Last known data (%1$s)</string>
     <string name="duty_archive_banner">Retention note: panel retains %1$dh of records. Local rolling archive arrives in v1.0.</string>
     <string name="duty_got_it">Got it</string>
     <string name="duty_search_hint">Search node or group</string>
@@ -105,8 +105,34 @@
     <string name="sheet_capabilities">Capabilities</string>
 
     <!-- Placeholder Tabs -->
-    <string name="placeholder_routes_title">Route Comparison (v1.0)</string>
-    <string name="placeholder_routes_desc">Compare 2–4 nodes against the same Ping target with p50 / p10–p90 latency bands and loss ticks.\nNote: Komari measures node → target, not phone → node.</string>
     <string name="placeholder_traffic_title">Traffic Forecast (v1.0)</string>
     <string name="placeholder_traffic_desc">Uses local rolling archives with 14-day median and P25–P75 range projection to estimate exhaustion dates.</string>
+
+    <string name="routes_metrics">p50 %1$s ms · p95 %2$s ms · loss %3$s%%</string>
+    <string name="routes_loading">Loading routes %1$d / %2$d</string>
+    <string name="routes_refresh">Refresh</string>
+    <string name="routes_failed">Could not load %1$d nodes. They are excluded.</string>
+    <string name="routes_no_nodes">No nodes available. Refresh to try again.</string>
+    <string name="routes_error">Could not fetch Ping history. Check connectivity and your panel session.</string>
+    <string name="routes_empty">No Ping history. Check that Ping tasks and recording are enabled on the panel.</string>
+    <string name="routes_single">Targets from %1$s</string>
+    <string name="routes_legend">0–%1$d ms · Line p50, band p10–p90, red ticks for loss, hatching for missing data.</string>
+    <string name="routes_select">Compare (%1$d/4)</string>
+    <string name="routes_p95">Sort by p95 ↑</string>
+    <string name="routes_loss">Sort by loss ↑</string>
+    <string name="routes_direction">Komari measures node → target. Your phone is outside this path.</string>
+    <string name="routes_target">Target  %1$s · %2$d nodes</string>
+    <string name="routes_interval">Every %1$d s</string>
+    <string name="routes_better">%1$s leads in the measured window. Neither p95 nor loss is higher.</string>
+    <string name="routes_tie">Both routes have the same p95 and loss.</string>
+    <string name="routes_tradeoff">One route has lower p95, the other has less loss.</string>
+    <string name="routes_uncertain">Too few samples, mismatched hours or cached results. No verdict.</string>
+    <string name="routes_detail">Details ›</string>
+    <string name="routes_samples">%1$d probes · %2$d/24 hours covered</string>
+    <string name="routes_cached">Cached details · %1$s</string>
+    <string name="duty_stale">Current status unknown</string>
+    <string name="duty_unavailable">Could not load nodes. Check the connection or sign in again.</string>
+    <string name="duty_maintenance">%1$d alerts muted</string>
+    <string name="routes_sampled">Partial sample from the panel. Metrics reflect only returned records.</string>
+    <string name="detail_history_unavailable">History unavailable for this range. No cached records.</string>
 </resources>

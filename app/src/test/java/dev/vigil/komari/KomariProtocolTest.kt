@@ -14,6 +14,7 @@ import dev.vigil.komari.domain.repository.ProbeResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -22,6 +23,8 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -143,6 +146,31 @@ class KomariProtocolTest {
             Triple(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":{"logged_in":true,"username":"admin"}}""", emptyMap())
         }
         assertEquals(SessionCheckResult.Valid, KomariAuthService(clientValid).checkSession("https://p.example", "t"))
+    }
+
+    @Test
+    fun routeHistoryRequestsOneFixedUtcWindow() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+            val params = body.getValue("params").jsonObject
+            assertEquals("common:getRecords", body.getValue("method").jsonPrimitive.content)
+            assertEquals("ping", params.getValue("type").jsonPrimitive.content)
+            assertEquals("node-a", params.getValue("uuid").jsonPrimitive.content)
+            assertEquals("2026-11-30T00:00:00Z", params.getValue("start").jsonPrimitive.content)
+            assertEquals("2026-12-01T00:00:00Z", params.getValue("end").jsonPrimitive.content)
+            respond("""{"id":1,"result":{"tasks":[{"id":7,"name":"example","total":1}],
+                "records":[{"task_id":7,"time":"2026-11-30T23:00:00Z","value":0,"client":"node-a"}]}}""")
+        }) {
+            install(ContentNegotiation) { json() }
+        }
+        client.use {
+            val result = KomariRpcService(it).getPingRecords(
+                "https://panel.example", "", "node-a", 24, AuthType.GUEST,
+                java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli(),
+            )
+            assertEquals(7, result.records.single().taskId)
+            assertEquals(0.0, result.records.single().value, 0.0)
+        }
     }
 
     @Test

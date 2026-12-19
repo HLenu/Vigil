@@ -9,6 +9,7 @@ import dev.vigil.komari.domain.model.DemoFixtures
 import dev.vigil.komari.domain.model.DemoScenario
 import dev.vigil.komari.domain.model.DutyHomeMode
 import dev.vigil.komari.domain.model.EventDerivation
+import dev.vigil.komari.domain.model.EventSeverity
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.repository.LocalDutyRepository
 import dev.vigil.komari.domain.repository.NodeRepository
@@ -31,6 +32,7 @@ class DutyViewModel(
     DutyContract.State()
 ) {
 
+    private val observedHealth = ObservedHealth()
     private var initialized = false
     private var liveJob: Job? = null
     private var metaJob: Job? = null
@@ -143,7 +145,7 @@ class DutyViewModel(
         }
         val healthyAgg = List(24) { HealthBucketState.NORMAL }
         val routeBars = nodes.firstOrNull()?.latestPings?.associate { ping ->
-            ping.name to List(24) { idx ->
+            ping.taskKey to List(24) { idx ->
                 when {
                     ping.loss >= 10.0 && idx >= 19 -> HealthBucketState.CRIT
                     idx == 14 -> HealthBucketState.NO_DATA
@@ -286,7 +288,7 @@ class DutyViewModel(
         }
         previousOnlineByUuid = nodes.associate { it.uuid to it.isOnline }
 
-        if (prevNodesByUuid.isNotEmpty() && !currentState.isDemo) {
+        if (!fromCache && !currentState.fromCache && prevNodesByUuid.isNotEmpty() && !currentState.isDemo) {
             val newEvents = EventDerivation.deriveSnapshotTransitions(
                 panelId = panelId,
                 previousByUuid = prevNodesByUuid,
@@ -300,19 +302,17 @@ class DutyViewModel(
         }
 
         val attention = EventDerivation.buildAttentionItems(nodes, currentState.silences, now, english)
-        val hasCrit = attention.any { !it.isSilenced && it.node.isOnline.not() }
-        val aggBars = List(24) { idx ->
-            when {
-                nodes.isEmpty() -> HealthBucketState.NO_DATA
-                idx == 23 && hasCrit -> HealthBucketState.CRIT
-                idx == 23 && attention.any { !it.isSilenced } -> HealthBucketState.WARN
-                idx < 23 && currentState.events.isEmpty() -> HealthBucketState.NORMAL
-                else -> HealthBucketState.NORMAL
-            }
+        val observation = when {
+            fromCache || nodes.isEmpty() -> null
+            attention.any { !it.node.isOnline || it.severity == EventSeverity.CRIT } -> HealthBucketState.CRIT
+            attention.isNotEmpty() -> HealthBucketState.WARN
+            else -> HealthBucketState.NORMAL
         }
+        val aggBars = observedHealth.snapshot(now, observation)
         val singleBars = nodes.firstOrNull()?.latestPings?.associate { p ->
-            p.name to List(24) { idx ->
+            p.taskKey to List(24) { idx ->
                 when {
+                    fromCache -> HealthBucketState.NO_DATA
                     idx == 23 && p.loss >= 5.0 -> HealthBucketState.CRIT
                     idx == 23 && p.loss > 0.0 -> HealthBucketState.WARN
                     idx < 23 -> HealthBucketState.NO_DATA

@@ -24,6 +24,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,13 +33,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vigil.komari.R
+import dev.vigil.komari.core.format.Formatters
 import dev.vigil.komari.domain.model.DutyHomeMode
 import dev.vigil.komari.ui.components.HairlineDivider
-import dev.vigil.komari.ui.screen.placeholder.RoutesPlaceholderPane
+import dev.vigil.komari.ui.components.QuietBanner
 import dev.vigil.komari.ui.screen.placeholder.TrafficPlaceholderPane
+import dev.vigil.komari.ui.screen.routes.RoutesPane
+import dev.vigil.komari.ui.screen.routes.RoutesRequest
 import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
+import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,31 +158,62 @@ fun DutyScreen(
         Box(modifier = Modifier.weight(1f)) {
             when (state.activeTab) {
                 DutyTab.DUTY -> {
-                    PullToRefreshBox(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.size == 1) {
-                            DutySingleNodeView(
-                                state = state,
-                                node = state.nodes.first(),
-                                onEvent = viewModel::onEvent,
-                                modifier = Modifier.fillMaxSize(),
+                    val now by produceState(System.currentTimeMillis(), state.isDemo) {
+                        if (!state.isDemo) {
+                            while (true) {
+                                value = System.currentTimeMillis()
+                                delay(15_000L)
+                            }
+                        }
+                    }
+                    val stale = !state.isDemo && (state.fromCache ||
+                        (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
+                    val snapshot = if (stale) state.copy(fromCache = true) else state
+                    Column(Modifier.fillMaxSize()) {
+                        if (stale && state.lastUpdatedMs > 0L) {
+                            QuietBanner(
+                                text = stringResource(
+                                    R.string.duty_offline_banner,
+                                    Formatters.relativeMinutes(state.lastUpdatedMs, now, state.languageTag.startsWith("en")),
+                                ),
+                                accentColor = colors.warn,
+                                tintColor = colors.warnTint,
+                                actionLabel = stringResource(R.string.routes_refresh),
+                                onAction = { viewModel.onEvent(DutyContract.Event.Refresh) },
                             )
-                        } else {
-                            DutyMultiNodeView(
-                                state = state,
-                                onEvent = viewModel::onEvent,
-                                onTerminalHint = {
-                                    Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        }
+                        PullToRefreshBox(
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.size == 1) {
+                                DutySingleNodeView(
+                                    state = snapshot,
+                                    node = state.nodes.first(),
+                                    onEvent = viewModel::onEvent,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                DutyMultiNodeView(
+                                    state = snapshot,
+                                    onEvent = viewModel::onEvent,
+                                    onTerminalHint = {
+                                        Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
-                DutyTab.ROUTES -> RoutesPlaceholderPane()
+                DutyTab.ROUTES -> state.panel?.let { panel ->
+                    RoutesPane(
+                        request = RoutesRequest(panel, state.demoScenario, state.nodes.associate { it.uuid to it.name }),
+                        onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                        onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                    )
+                }
                 DutyTab.TRAFFIC -> TrafficPlaceholderPane()
             }
         }

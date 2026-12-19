@@ -108,5 +108,8 @@ class AlertEvaluatorTest {
         assertTrue(p1.alerts.isEmpty())
         assertTrue(p2.alerts.isEmpty())
         assertEquals(1, p3.alerts.size)
+        val zeroMs = listOf(failPing.single().copy(latest = 0.0, loss = 0.0))
+        val success = AlertEvaluator.evaluate(listOf(node(pings = zeroMs)), p2.updatedStates, cfg, t0 + 120_000L, ZoneOffset.UTC)
+        assertTrue(success.alerts.isEmpty())
     }
 }

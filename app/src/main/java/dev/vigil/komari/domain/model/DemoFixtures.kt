@@ -176,8 +176,13 @@ object DemoFixtures {
         return result
     }
 
-    fun pingDataFor(nodeUuid: String, hours: Int, nowMs: Long = System.currentTimeMillis()): Pair<List<PingTask>, List<PingRecord>> {
-        val isDegraded = nodeUuid == "hk-cn2"
+    fun pingDataFor(
+        nodeUuid: String,
+        hours: Int,
+        nowMs: Long = System.currentTimeMillis(),
+        scenario: DemoScenario = DemoScenario.MULTI_ANOMALY,
+    ): Pair<List<PingTask>, List<PingRecord>> {
+        val isDegraded = nodeUuid == "hk-cn2" && scenario == DemoScenario.MULTI_ANOMALY
         val tasks = listOf(
             PingTask(id = 1, name = "CT-上海", interval = 60, latest = if (isDegraded) 132.0 else 38.0, min = 31.0, max = if (isDegraded) 218.0 else 68.0, avg = if (isDegraded) 64.0 else 41.0, loss = if (isDegraded) 18.0 else 0.4, p50 = if (isDegraded) 44.0 else 38.0, p99 = if (isDegraded) 168.0 else 61.0, type = "ICMP"),
             PingTask(id = 2, name = "CU-北京", interval = 60, latest = 52.0, min = 46.0, max = 79.0, avg = 53.2, loss = 0.0, p50 = 52.0, p99 = 70.0, type = "ICMP"),
@@ -187,7 +192,7 @@ object DemoFixtures {
         val records = mutableListOf<PingRecord>()
         for (task in tasks) {
             for (i in 0 until count) {
-                val ts = nowMs - (count - 1 - i) * stepMs
+                val ts = nowMs - (count - i) * stepMs + stepMs / 2
                 // Leave a clean missing hour for hatch demonstration
                 if (task.id == 1 && i in (count / 3)..(count / 3 + 3)) continue
                 val lossHit = isDegraded && task.id == 1 && i > count - 16 && i % 3 == 0
