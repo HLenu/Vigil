@@ -327,7 +327,7 @@ private fun StepProbe(
     val caps = state.capabilities ?: return
 
     Text(
-        text = "探测结果",
+        text = stringResource(R.string.probe_title),
         style = VigilTextStyles.StatusHeadline,
         color = colors.ink,
     )
@@ -341,17 +341,17 @@ private fun StepProbe(
     )
     Spacer(Modifier.height(16.dp))
 
-    ProbeLine("✓ Komari ${caps.komariVersion.ifBlank { "未知版本" }}", isWarning = !caps.isSupported16x)
+    ProbeLine("✓ Komari ${caps.komariVersion.takeIf { it.isNotBlank() } ?: stringResource(R.string.probe_unknown)}", isWarning = !caps.isSupported16x)
     ProbeLine(
         text = stringResource(R.string.onboard_https_checked),
         isWarning = !caps.isHttps,
     )
     ProbeLine(
-        text = if (caps.privateSite) "• 私有站点：需要登录后查看" else "• 公开站点：允许游客只读访问",
+        text = if (caps.privateSite) stringResource(R.string.probe_private) else stringResource(R.string.probe_public),
         isWarning = false,
     )
     ProbeLine(
-        text = "• 面板保留历史：负载 ${caps.loadPreserveHours}h · 延迟 ${caps.pingPreserveHours}h",
+        text = stringResource(R.string.probe_history, caps.loadPreserveHours, caps.pingPreserveHours),
         isWarning = false,
     )
     Text(
@@ -394,9 +394,9 @@ private fun StepLogin(
     val colors = VigilThemeTokens.colors
     Text(
         text = when (state.selectedAuthType) {
-            AuthType.PASSWORD -> "账号登录"
-            AuthType.API_KEY -> "API Key 登录"
-            AuthType.GUEST -> "游客模式"
+            AuthType.PASSWORD -> stringResource(R.string.probe_password)
+            AuthType.API_KEY -> stringResource(R.string.probe_key)
+            AuthType.GUEST -> stringResource(R.string.probe_guest)
         },
         style = VigilTextStyles.StatusHeadline,
         color = colors.ink,
@@ -470,7 +470,7 @@ private fun StepLogin(
         }
         AuthType.GUEST -> {
             Text(
-                text = "将以只读游客身份连接公开站点。不能打开终端或管理节点。",
+                text = stringResource(R.string.probe_guest_help),
                 style = VigilTextStyles.Body,
                 color = colors.inkMuted,
             )

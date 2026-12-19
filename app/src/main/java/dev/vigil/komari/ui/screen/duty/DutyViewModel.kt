@@ -52,7 +52,7 @@ class DutyViewModel(
     private var liveJob: Job? = null
     private var metaJob: Job? = null
     private var previousOnlineByUuid: Map<String, Boolean> = emptyMap()
-    private val recentCpuHistory = mutableMapOf<String, MutableList<Double?>>()
+    private val trends = NodeTrends()
     private val demoPinned = mutableSetOf<String>("tokyo-b1")
     private val demoSilences = mutableMapOf<String, Long>()
 
@@ -168,7 +168,7 @@ class DutyViewModel(
         liveJob?.cancel()
         metaJob?.cancel()
         previousOnlineByUuid = emptyMap()
-        recentCpuHistory.clear()
+        trends.clear()
         val now = System.currentTimeMillis()
         val panel = DemoFixtures.demoPanel(now)
         val nodes = DemoFixtures.nodesFor(scenario, now)
@@ -208,6 +208,8 @@ class DutyViewModel(
                 silences = demoSilences.toMap(),
                 collapsedGroups = defaultCollapsed,
                 sparklinesByUuid = sparklines,
+                memoryTrend = emptyList(),
+                diskTrend = emptyList(),
                 aggregateHealth24h = healthyAgg,
                 singleNodeRouteBars = routeBars,
                 isLoading = false,
@@ -374,10 +376,8 @@ class DutyViewModel(
             if (prevOnline != null && prevOnline != node.isOnline) {
                 changedUuids += node.uuid
             }
-            val list = recentCpuHistory.getOrPut(node.uuid) { mutableListOf() }
-            list += if (node.isOnline) node.cpuUsage else null
-            if (list.size > 16) list.removeAt(0)
         }
+        if (!fromCache) trends.observe(nodes)
         previousOnlineByUuid = nodes.associate { it.uuid to it.isOnline }
 
         if (!fromCache && !currentState.fromCache && prevNodesByUuid.isNotEmpty() && !currentState.isDemo) {
@@ -427,7 +427,9 @@ class DutyViewModel(
             copy(
                 nodes = nodes,
                 attentionItems = attention,
-                sparklinesByUuid = recentCpuHistory.mapValues { it.value.toList() },
+                sparklinesByUuid = trends.cpu(),
+                memoryTrend = trends.memory(),
+                diskTrend = trends.disk(),
                 aggregateHealth24h = aggBars,
                 singleNodeRouteBars = singleBars,
                 collapsedGroups = initialCollapsed,
@@ -515,7 +517,7 @@ class DutyViewModel(
         liveJob?.cancel()
         metaJob?.cancel()
         previousOnlineByUuid = emptyMap()
-        recentCpuHistory.clear()
+        trends.clear()
         setState { copy(showPanelSheet = false) }
         if (currentState.isDemo) {
             sendEffect(DutyContract.Effect.NavigateOnboarding)

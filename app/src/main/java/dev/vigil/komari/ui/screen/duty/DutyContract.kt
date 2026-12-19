@@ -36,6 +36,8 @@ object DutyContract {
         val collapsedGroups: Set<String> = emptySet(),
         val searchQuery: String = "",
         val sparklinesByUuid: Map<String, List<Double?>> = emptyMap(),
+        val memoryTrend: List<Double?> = emptyList(),
+        val diskTrend: List<Double?> = emptyList(),
         val aggregateHealth24h: List<HealthBucketState> = emptyList(),
         val singleNodeRouteBars: Map<String, List<HealthBucketState>> = emptyMap(),
         val flashedUuids: Set<String> = emptySet(),

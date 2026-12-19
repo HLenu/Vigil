@@ -86,9 +86,9 @@ fun HairlineDivider(modifier: Modifier = Modifier) {
 @Composable
 fun AnimatedMetricText(
     text: String,
+    modifier: Modifier = Modifier,
     style: TextStyle = VigilTextStyles.Mono,
     color: Color = VigilThemeTokens.colors.ink,
-    modifier: Modifier = Modifier,
 ) {
     AnimatedContent(
         targetState = text,
@@ -111,8 +111,8 @@ fun AnimatedMetricText(
 @Composable
 fun StatusDot(
     color: Color,
-    filled: Boolean = true,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
 ) {
     val shape = CircleShape
     Box(

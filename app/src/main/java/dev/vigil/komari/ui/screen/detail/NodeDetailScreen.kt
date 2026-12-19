@@ -88,6 +88,7 @@ fun NodeDetailScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     val copiedMsg = stringResource(R.string.detail_ip_copied)
     val node = state.node
+    val measured = node?.takeIf { it.hasStatus }
     val s = state.series
     val scrub = state.scrubIndex
 
@@ -291,7 +292,7 @@ fun NodeDetailScreen(
 
             // Synchronized time-axis charts
             item("chart-cpu") {
-                val value = if (scrub != null) s.cpu.getOrNull(scrub) else node?.cpuUsage
+                val value = if (scrub != null) s.cpu.getOrNull(scrub) else measured?.cpuUsage
                 MetricChartRow(
                     label = "CPU",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -304,7 +305,7 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-mem") {
-                val value = if (scrub != null) s.mem.getOrNull(scrub) else node?.memPercent
+                val value = if (scrub != null) s.mem.getOrNull(scrub) else measured?.memPercent
                 MetricChartRow(
                     label = if (english) "MEM" else "内存",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -317,7 +318,7 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-disk") {
-                val value = if (scrub != null) s.disk.getOrNull(scrub) else node?.diskPercent
+                val value = if (scrub != null) s.disk.getOrNull(scrub) else measured?.diskPercent
                 MetricChartRow(
                     label = if (english) "DISK" else "磁盘",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -330,8 +331,8 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-net") {
-                val inVal = if (scrub != null) s.netIn.getOrNull(scrub)?.toLong() else node?.netIn
-                val outVal = if (scrub != null) s.netOut.getOrNull(scrub)?.toLong() else node?.netOut
+                val inVal = if (scrub != null) s.netIn.getOrNull(scrub)?.toLong() else measured?.netIn
+                val outVal = if (scrub != null) s.netOut.getOrNull(scrub)?.toLong() else measured?.netOut
                 MetricChartRow(
                     label = if (english) "NET" else "网络",
                     valueText = if (inVal == null || outVal == null) stringResource(R.string.detail_no_data)
@@ -347,8 +348,8 @@ fun NodeDetailScreen(
             }
             if (node != null) {
                 item("conn-summary") {
-                    val tcpVal = if (scrub != null) s.tcp.getOrNull(scrub)?.toInt() else node.connectionsTcp
-                    val udpVal = if (scrub != null) s.udp.getOrNull(scrub)?.toInt() else node.connectionsUdp
+                    val tcpVal = if (scrub != null) s.tcp.getOrNull(scrub)?.toInt() else measured?.connectionsTcp
+                    val udpVal = if (scrub != null) s.udp.getOrNull(scrub)?.toInt() else measured?.connectionsUdp
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

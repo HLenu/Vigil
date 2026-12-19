@@ -61,6 +61,7 @@ fun DutySingleNodeView(
             Text(
                 text = when {
                     state.fromCache -> node.name + " · " + stringResource(R.string.duty_stale)
+                    !node.hasStatus -> node.name + " · " + stringResource(R.string.timeline_unmonitored)
                     state.attentionItems.any { it.isSilenced } -> node.name + " · " + stringResource(R.string.duty_silenced_tag)
                     hasIssue -> stringResource(R.string.single_attention, node.name)
                     else -> stringResource(R.string.single_healthy, node.name)
@@ -84,6 +85,11 @@ fun DutySingleNodeView(
             )
             Spacer(Modifier.height(20.dp))
 
+            if (!node.hasStatus) {
+                Text(stringResource(R.string.detail_no_data), style = VigilTextStyles.Body, color = colors.inkMuted,
+                    modifier = Modifier.padding(bottom = 16.dp))
+                return@item
+            }
             // 3-column instrument gauges: CPU / MEM / DISK
             Row(
                 modifier = Modifier
@@ -104,7 +110,7 @@ fun DutySingleNodeView(
                 GaugeColumn(
                     label = if (english) "MEM" else "内存",
                     value = "${Formatters.bytesCompact(node.memUsed)} / ${Formatters.bytesCompact(node.memTotal)}",
-                    sparkValues = List(10) { node.memPercent },
+                    sparkValues = state.memoryTrend,
                     fixedMax = 100.0,
                     isWarn = node.memPercent >= 90.0,
                     modifier = Modifier.weight(1f),
@@ -112,7 +118,7 @@ fun DutySingleNodeView(
                 GaugeColumn(
                     label = if (english) "DISK" else "磁盘",
                     value = "${Formatters.bytesCompact(node.diskUsed)} / ${Formatters.bytesCompact(node.diskTotal)}",
-                    sparkValues = List(10) { node.diskPercent },
+                    sparkValues = state.diskTrend,
                     fixedMax = 100.0,
                     isWarn = node.diskPercent >= 88.0,
                     modifier = Modifier.weight(1f),
@@ -138,7 +144,7 @@ fun DutySingleNodeView(
             Spacer(Modifier.height(16.dp))
         }
 
-        item("traffic") {
+        if (node.hasStatus) item("traffic") {
             SectionHeader(label = stringResource(R.string.single_traffic))
             if (quota != null) {
                 val fraction = (quota.usagePercent / 100.0).coerceIn(0.0, 1.0).toFloat()
@@ -178,7 +184,7 @@ fun DutySingleNodeView(
             Spacer(Modifier.height(16.dp))
         }
 
-        if (node.latestPings.isNotEmpty()) {
+        if (node.hasStatus && node.latestPings.isNotEmpty()) {
             item("routes-header") {
                 SectionHeader(label = stringResource(R.string.single_routes))
             }

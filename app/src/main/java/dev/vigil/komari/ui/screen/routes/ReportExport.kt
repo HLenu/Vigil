@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import dev.vigil.komari.domain.model.HOUR_MS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,7 +41,7 @@ internal suspend fun shareReport(context: Context, lines: List<String>, image: B
 }
 
 internal fun renderEvidence(lines: List<String>): Bitmap {
-    val bitmap = Bitmap.createBitmap(1280, 138 + lines.size * 72, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(1280, 138 + lines.size * 72)
     val canvas = Canvas(bitmap)
     val ink = Color.rgb(30, 36, 40)
     val muted = Color.rgb(81, 90, 98)

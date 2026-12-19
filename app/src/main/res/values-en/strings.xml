@@ -43,13 +43,13 @@
 
     <!-- Duty Home -->
     <string name="duty_all_clear">All clear</string>
-    <string name="duty_all_clear_sub">%1$d online · 24h observations, hatching marks gaps</string>
-    <string name="duty_need_attention">%1$d need attention</string>
+    <string name="duty_all_clear_sub">Online · %1$d  /  24 h of observations, hatching marks gaps</string>
+    <string name="duty_need_attention">Needs attention · %1$d</string>
     <string name="duty_section_attention">Needs attention</string>
     <string name="duty_section_today">Today</string>
     <string name="duty_section_pinned">Pinned</string>
-    <string name="duty_section_normal">%1$d healthy</string>
-    <string name="duty_section_all">All %1$d nodes</string>
+    <string name="duty_section_normal">Healthy · %1$d</string>
+    <string name="duty_section_all">All nodes · %1$d</string>
     <string name="duty_action_view">Inspect</string>
     <string name="duty_action_terminal">SSH</string>
     <string name="duty_action_silence">Silence 1h</string>
@@ -58,7 +58,7 @@
     <string name="duty_action_unpin">Unpin</string>
     <string name="duty_silenced_tag">Silenced</string>
     <string name="duty_offline_banner">Last known data (%1$s)</string>
-    <string name="duty_archive_banner">The panel keeps %1$d hours of load history. Local hourly data lasts up to 90 days. Hatching marks gaps.</string>
+    <string name="duty_archive_banner">Panel retention · %1$d h. Local hourly data lasts up to 90 days. Hatching marks gaps.</string>
     <string name="duty_got_it">Got it</string>
     <string name="duty_search_hint">Search node or group</string>
     <string name="duty_expand">Expand</string>
@@ -76,7 +76,6 @@
     <string name="single_no_limit">No quota set</string>
 
     <!-- Node Detail -->
-    <string name="detail_live">Live</string>
     <string name="detail_no_data">Gap</string>
     <string name="detail_scrub_hint">Drag across any chart to inspect synchronized readings</string>
     <string name="detail_events">Events</string>
@@ -108,7 +107,7 @@
     <string name="routes_metrics">p50 %1$s ms · p95 %2$s ms · loss %3$s%%</string>
     <string name="routes_loading">Loading routes %1$d / %2$d</string>
     <string name="routes_refresh">Refresh</string>
-    <string name="routes_failed">Could not load %1$d nodes. They are excluded.</string>
+    <string name="routes_failed">Nodes excluded due to loading errors · %1$d</string>
     <string name="routes_no_nodes">No nodes available. Refresh to try again.</string>
     <string name="routes_error">Could not fetch Ping history. Check connectivity and your panel session.</string>
     <string name="routes_empty">No Ping history. Check that Ping tasks and recording are enabled on the panel.</string>
@@ -118,26 +117,26 @@
     <string name="routes_p95">Sort by p95 ↑</string>
     <string name="routes_loss">Sort by loss ↑</string>
     <string name="routes_direction">Komari measures node → target. Your phone is outside this path.</string>
-    <string name="routes_target">Target  %1$s · %2$d nodes</string>
+    <string name="routes_target">Target %1$s  ·  Nodes %2$d</string>
     <string name="routes_interval">Every %1$d s</string>
     <string name="routes_better">%1$s leads in the measured window. Neither p95 nor loss is higher.</string>
     <string name="routes_tie">Both routes have the same p95 and loss.</string>
     <string name="routes_tradeoff">One route has lower p95, the other has less loss.</string>
     <string name="routes_uncertain">Too few samples, mismatched hours or cached results. No verdict.</string>
     <string name="routes_detail">Details ›</string>
-    <string name="routes_samples">%1$d probes · %2$d/24 hours covered</string>
+    <string name="routes_samples">Probes %1$d  ·  Hourly coverage %2$d/24</string>
     <string name="routes_cached">Cached details · %1$s</string>
     <string name="duty_stale">Current status unknown</string>
     <string name="duty_unavailable">Could not load nodes. Check the connection or sign in again.</string>
-    <string name="duty_maintenance">%1$d alerts muted</string>
+    <string name="duty_maintenance">Muted alerts · %1$d</string>
     <string name="routes_sampled">Partial sample from the panel. Metrics reflect only returned records.</string>
     <string name="detail_history_unavailable">History unavailable for this range. No cached records.</string>
-    <string name="traffic_risk">%1$d nodes over or projected over quota</string>
+    <string name="traffic_risk">At risk or over quota · %1$d</string>
     <string name="traffic_no_risk">No overruns found</string>
     <string name="traffic_unknown">Forecast pending</string>
-    <string name="traffic_coverage">Forecasts for %1$d of %2$d nodes · sorted by projected usage</string>
+    <string name="traffic_coverage">Forecasts %1$d / %2$d  ·  Sorted by projected usage</string>
     <string name="traffic_sync">Syncing hourly records…</string>
-    <string name="traffic_partial">Partial sync for %1$d nodes. Local records retained.</string>
+    <string name="traffic_partial">Nodes with partial sync · %1$d. Local records retained.</string>
     <string name="traffic_failed">Could not access the archive. Refresh to retry.</string>
     <string name="traffic_current">Used %1$s of %2$s · %3$s</string>
     <string name="traffic_unlimited">Used %1$s · no quota</string>
@@ -145,7 +144,7 @@
     <string name="traffic_date">Projected overrun on %1$s</string>
     <string name="traffic_range">Estimated overrun window %1$s – %2$s</string>
     <string name="traffic_over">Already over quota</string>
-    <string name="traffic_less">Need %1$d more complete days</string>
+    <string name="traffic_less">Complete days still needed · %1$d</string>
     <string name="traffic_gap">Yesterday is incomplete. Forecast paused.</string>
     <string name="traffic_missing">Missing cycle records. Usage unavailable.</string>
     <string name="traffic_local">Local settings</string>
@@ -160,12 +159,11 @@
     <string name="traffic_delta">Local deltas</string>
     <string name="traffic_save">Save</string>
     <string name="traffic_cancel">Cancel</string>
-    <string name="traffic_daily">Last 14 days · daily median %1$s · %2$d complete days</string>
+    <string name="traffic_daily">Last 14 days · Median %1$s/day · Complete days %2$d</string>
     <string name="traffic_legend">Bars show daily usage. Hatching marks gaps. Forecasts use complete days in the last 14 days and the median with P25–P75. Panel counters are assumed to reset each cycle.</string>
     <string name="traffic_stale">Snapshot is stale. Forecasts paused.</string>
-    <string name="traffic_today">Today up + down %1$s · %2$d nodes reporting</string>
+    <string name="traffic_today">Today up + down %1$s · Reporting nodes %2$d</string>
     <string name="traffic_daily_missing">No complete days yet</string>
-    <string name="timeline_all">All events</string>
     <string name="timeline_title">Incident history</string>
     <string name="timeline_period">Last 90 days · local observations only. Gaps may hide incidents.</string>
     <string name="timeline_empty">No events match these filters.</string>
@@ -210,14 +208,22 @@
     <string name="panel_reauth">Sign in again</string>
     <string name="panel_switch">My panels</string>
     <string name="panel_all">View all panels</string>
-    <string name="panel_overview">All panels</string>
     <string name="panel_fold">Close overview</string>
     <string name="panel_stale">Cached · %1$s</string>
     <string name="panel_unavailable">Temporarily unavailable</string>
     <string name="panel_current">Active</string>
     <string name="panel_guide">Off checks the active panel only. On uses the rules below for every saved panel.</string>
-    <string name="panel_summary">%1$d / %2$d online  ·  %3$d need attention  ·  %4$d panels not refreshed</string>
-    <string name="panel_nodes">%1$d / %2$d online</string>
-    <string name="panel_attention">%1$d need attention</string>
+    <string name="panel_summary">Online %1$d / %2$d  ·  Needs attention %3$d  ·  Unrefreshed panels %4$d</string>
+    <string name="panel_nodes">Online %1$d / %2$d</string>
+    <string name="panel_attention">Needs attention · %1$d</string>
     <string name="panel_monitor_all">Archive and check alerts for all panels</string>
+    <string name="probe_title">Panel check</string>
+    <string name="probe_unknown">Unknown version</string>
+    <string name="probe_private">• Private panel · sign-in required</string>
+    <string name="probe_public">• Public panel · read-only guest access</string>
+    <string name="probe_password">Sign in with password</string>
+    <string name="probe_key">Sign in with API key</string>
+    <string name="probe_guest">Guest access</string>
+    <string name="probe_guest_help">Guests can view public data. Terminal and management actions are unavailable.</string>
+    <string name="probe_history">• Panel retention · load %1$dh · latency %2$dh</string>
 </resources>

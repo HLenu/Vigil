@@ -76,7 +76,6 @@
     <string name="single_no_limit">未设额度</string>
 
     <!-- Node Detail -->
-    <string name="detail_live">实时</string>
     <string name="detail_no_data">缺测</string>
     <string name="detail_scrub_hint">按住图表左右拖动，所有曲线同步显示同一时刻读数</string>
     <string name="detail_events">事件</string>
@@ -165,7 +164,6 @@
     <string name="traffic_stale">快照已过期，暂停预测。</string>
     <string name="traffic_today">今日双向 %1$s · %2$d 台有记录</string>
     <string name="traffic_daily_missing">暂无完整的每日记录</string>
-    <string name="timeline_all">全部事件</string>
     <string name="timeline_title">异常时间线</string>
     <string name="timeline_period">近 90 天 · 仅本机观测，空白时段未必正常</string>
     <string name="timeline_empty">所选条件下暂无事件。</string>
@@ -210,7 +208,6 @@
     <string name="panel_reauth">重新登录</string>
     <string name="panel_switch">我的面板</string>
     <string name="panel_all">查看全部面板</string>
-    <string name="panel_overview">全部面板</string>
     <string name="panel_fold">收起总览</string>
     <string name="panel_stale">缓存 · %1$s</string>
     <string name="panel_unavailable">暂时无法读取</string>
@@ -220,4 +217,13 @@
     <string name="panel_nodes">%1$d / %2$d 在线</string>
     <string name="panel_attention">%1$d 台需关注</string>
     <string name="panel_monitor_all">后台归档和提醒覆盖所有面板</string>
+    <string name="probe_title">探测结果</string>
+    <string name="probe_unknown">未知版本</string>
+    <string name="probe_private">• 私有站点，需要登录后查看</string>
+    <string name="probe_public">• 公开站点，允许游客只读访问</string>
+    <string name="probe_password">账号登录</string>
+    <string name="probe_key">API Key 登录</string>
+    <string name="probe_guest">游客模式</string>
+    <string name="probe_guest_help">游客可只读查看公开站点，不能打开终端或管理节点。</string>
+    <string name="probe_history">• 面板保留历史 · 负载 %1$dh · 延迟 %2$dh</string>
 </resources>
