@@ -128,7 +128,10 @@ class WidgetPublisher(
         val best = listOfNotNull(cached, live).maxByOrNull { it.updatedAtMs }
         val settings = prefs.preferencesFlow.first()
         val muted = active?.let { duty.observeSilences(it.id).first() }.orEmpty()
-        val content = widgetContent(active?.id, best?.nodes.orEmpty(), muted,
+        val content = if (settings.appLock) {
+            val label = if (settings.languageTag.startsWith("en")) "Locked" else "已锁定"
+            WidgetContent("—", label, "Vigil", "Vigil · $label", "", emptyList(), WidgetTone.MUTED)
+        } else widgetContent(active?.id, best?.nodes.orEmpty(), muted,
             System.currentTimeMillis(), best?.updatedAtMs ?: 0L, settings.languageTag.startsWith("en"),
             showNames = settings.widgetNames)
         val manager = AppWidgetManager.getInstance(app)

@@ -15,6 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DemoSmokeTest {
+    @org.junit.After fun closeApplication() = org.koin.core.context.stopKoin()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun find(label: String): SemanticsNodeInteraction {

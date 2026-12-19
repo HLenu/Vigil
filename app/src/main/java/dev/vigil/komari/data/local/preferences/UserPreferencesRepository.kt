@@ -22,6 +22,7 @@ data class UserPreferences(
     val alertOfflineMinutes: Int = 3,
     val alertTrafficEnabled: Boolean = true,
     val alertHighLoadEnabled: Boolean = false,
+    val appLock: Boolean = false,
     val widgetNames: Boolean = false,
     val hideSensitive: Boolean = true,
     val languageTag: String = "zh",
@@ -38,6 +39,7 @@ class UserPreferencesRepository(private val context: Context) {
         val ALERT_OFFLINE_MINUTES = stringPreferencesKey("alert_offline_minutes")
         val ALERT_TRAFFIC_ENABLED = booleanPreferencesKey("alert_traffic_enabled")
         val ALERT_HIGH_LOAD_ENABLED = booleanPreferencesKey("alert_high_load_enabled")
+        val APP_LOCK = booleanPreferencesKey("app_lock")
         val WIDGET_NAMES = booleanPreferencesKey("widget_names")
         val HIDE_SENSITIVE = booleanPreferencesKey("hide_sensitive")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
@@ -53,6 +55,7 @@ class UserPreferencesRepository(private val context: Context) {
             alertOfflineMinutes = prefs[Keys.ALERT_OFFLINE_MINUTES]?.toIntOrNull()?.coerceIn(1, 60) ?: 3,
             alertTrafficEnabled = prefs[Keys.ALERT_TRAFFIC_ENABLED] ?: true,
             alertHighLoadEnabled = prefs[Keys.ALERT_HIGH_LOAD_ENABLED] ?: false,
+            appLock = prefs[Keys.APP_LOCK] ?: false,
             widgetNames = prefs[Keys.WIDGET_NAMES] ?: false,
             hideSensitive = prefs[Keys.HIDE_SENSITIVE] ?: true,
             languageTag = prefs[Keys.LANGUAGE_TAG] ?: "zh",
@@ -65,6 +68,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun dismissArchiveBanner() {
         context.vigilDataStore.edit { it[Keys.ARCHIVE_BANNER_DISMISSED] = true }
+    }
+
+    suspend fun setAppLock(enabled: Boolean) {
+        context.vigilDataStore.edit {
+            it[Keys.APP_LOCK] = enabled
+            if (enabled) it[Keys.WIDGET_NAMES] = false
+        }
     }
 
     suspend fun setWidgetNames(enabled: Boolean) {

@@ -2,6 +2,11 @@ package dev.vigil.komari
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import dev.vigil.komari.ui.privacy.*
 import android.content.Intent
 import kotlinx.coroutines.flow.first
 import dev.vigil.komari.data.work.AlertWorker
@@ -38,6 +43,17 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : AppCompatActivity() {
 
+    val gate: ScreenGate by viewModels()
+    private lateinit var devicePrompt: DevicePrompt
+    fun requestLockChange(enable: Boolean) {
+        devicePrompt.request(if (enable) GateAction.ENABLE else GateAction.DISABLE)
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) gate.background()
+        super.onStop()
+    }
+
     private val prefsRepo: UserPreferencesRepository by inject()
     private val panelRepo: PanelRepository by inject()
 
@@ -53,6 +69,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        devicePrompt = DevicePrompt(this, gate) { enabled ->
+            lifecycleScope.launch {
+                prefsRepo.setAppLock(enabled)
+                if (enabled) getSystemService(android.app.NotificationManager::class.java).cancelAll()
+            }
+        }
         if (savedInstanceState == null) pendingEvent = intent.getStringExtra(AlertWorker.EVENT)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -60,7 +82,8 @@ class MainActivity : AppCompatActivity() {
         )
 
         setContent {
-            val prefs by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
+            val loaded by prefsRepo.preferencesFlow.collectAsStateWithLifecycle<UserPreferences?>(initialValue = null)
+            val prefs = loaded ?: return@setContent
             val themeMode = ThemeMode.fromKey(prefs.themeMode)
             val isDark = when (themeMode) {
                 ThemeMode.LIGHT -> false
@@ -69,6 +92,8 @@ class MainActivity : AppCompatActivity() {
             }
             val view = LocalView.current
             SideEffect {
+                if (prefs.appLock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
@@ -88,12 +113,16 @@ class MainActivity : AppCompatActivity() {
 
             VigilTheme(themeMode = themeMode) {
                 if (!startResolved) return@VigilTheme
+                val navController = rememberNavController()
+                if (prefs.appLock && !gate.granted) {
+                    LockScreen(gate) { devicePrompt.request(GateAction.UNLOCK) }
+                    return@VigilTheme
+                }
                 val initial: VigilRoute = if (startIsDuty) {
                     VigilRoute.DutyHome(demoMode = startIsDemo)
                 } else {
                     VigilRoute.Onboarding
                 }
-                val navController = rememberNavController()
                 fun replaceHome(uuid: String? = null) {
                     startIsDuty = true
                     startIsDemo = false

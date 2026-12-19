@@ -23,6 +23,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 class PanelSmokeTest {
+    @org.junit.After fun closeApplication() = org.koin.core.context.stopKoin()
     @get:Rule val compose = createEmptyComposeRule()
 
     private fun find(label: String): SemanticsNodeInteraction {

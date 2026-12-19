@@ -97,7 +97,10 @@ class AlertProcessor(
             val latest = prefs.preferencesFlow.first()
             val panel = db.panelDao().getById(id) ?: return@withLock
             if (latest.notificationsEnabled && (latest.monitorAllPanels || panel.isActive)) {
-                for (event in events) AlertWorker.notify(app, event, english, settings.hideSensitive)
+                for (event in events) {
+                    val display = if (latest.appLock) event.copy(title = if (english) "Unlock to view" else "解锁后查看") else event
+                    AlertWorker.notify(app, display, english, latest.appLock || latest.hideSensitive)
+                }
             }
         }
     }

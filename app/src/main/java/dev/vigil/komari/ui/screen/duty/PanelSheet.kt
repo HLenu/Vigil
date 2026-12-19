@@ -128,7 +128,8 @@ fun PanelSheet(
             if (!state.isDemo && panel != null) {
                 PanelSelector(state, onEvent)
                 Spacer(Modifier.height(16.dp))
-                Rule(stringResource(R.string.widget_names), state.preferences.widgetNames) {
+                dev.vigil.komari.ui.privacy.LockSetting(state.preferences.appLock)
+                if (!state.preferences.appLock) Rule(stringResource(R.string.widget_names), state.preferences.widgetNames) {
                     onEvent(DutyContract.Event.SetWidgetNames(it))
                 }
                 Spacer(Modifier.height(12.dp))

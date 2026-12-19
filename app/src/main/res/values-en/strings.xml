@@ -229,4 +229,11 @@
     <string name="widget_status">Vigil · Status</string>
     <string name="widget_attention">Vigil · Attention</string>
     <string name="widget_names">Show node names on home screen widgets</string>
+    <string name="lock_unavailable">Set up a screen lock or biometrics in system settings.</string>
+    <string name="lock_enable">Enable app lock</string>
+    <string name="lock_disable">Disable app lock</string>
+    <string name="lock_open">Unlock Vigil</string>
+    <string name="lock_reason">Authenticate on this device to view monitoring data.</string>
+    <string name="lock_settings">Open security settings</string>
+    <string name="lock_explain">Authenticate again when returning. App lock blocks screenshots and hides monitoring details in widgets and notifications.</string>
 </resources>

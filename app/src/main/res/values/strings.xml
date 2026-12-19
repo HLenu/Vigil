@@ -229,4 +229,11 @@
     <string name="widget_status">Vigil · 值班状态</string>
     <string name="widget_attention">Vigil · 需要关注</string>
     <string name="widget_names">在桌面小组件中显示节点名</string>
+    <string name="lock_unavailable">请先在系统中设置设备锁屏密码或生物识别。</string>
+    <string name="lock_enable">开启应用锁</string>
+    <string name="lock_disable">关闭应用锁</string>
+    <string name="lock_open">解锁 Vigil</string>
+    <string name="lock_reason">请通过系统身份验证后查看监控数据。</string>
+    <string name="lock_settings">打开系统安全设置</string>
+    <string name="lock_explain">离开应用后需重新验证。开启后禁止应用截图，桌面小组件和通知隐藏监控内容。</string>
 </resources>
