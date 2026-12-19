@@ -2,6 +2,8 @@
 
 通用 Komari 安卓客户端原型（`dev.vigil.komari`，对应企划案 §6.1 可体验原型）。
 
+完整产品企划案见 [docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN.md)。
+
 ## 当前范围（Prototype v0.1.0-alpha）
 
 - **低噪仪表（Quiet Instrument）视觉体系**：纸白 / 石墨 / OLED 纯黑 / 跟随系统四模式，无动态取色，内置 JetBrains Mono 等宽数字字体，无常驻动画。
