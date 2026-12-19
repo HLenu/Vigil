@@ -71,3 +71,13 @@ Debug APK 产物位于 `app\build\outputs\apk\debug\app-debug.apk`。
 ```powershell
 .\gradlew.bat testDebugUnitTest -PvigilUiTests=true
 ```
+
+### CI 和验收边界
+
+GitHub Actions 分开运行默认单测／Debug APK 构建，以及启用 `vigilUiTests` 的 Android 界面、Room 迁移和 lint 检查。不带该开关的测试成功，不代表已验证数据库升级和界面。构建产物只用于调试，不是签名发布版。可本地检查 Debug APK 的应用 ID、最低 Android 版本、启动入口与签名：
+
+```bash
+bash tools/verify-debug-apk.sh app/build/outputs/apk/debug/app-debug.apk
+```
+
+模拟结果不能替代小米等设备的后台调度、真实面板连接与耗电测试。

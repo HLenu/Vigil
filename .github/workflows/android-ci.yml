@@ -1,0 +1,94 @@
+name: Android CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    name: Debug build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify Android SDK platform
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" || {
+            echo '::error::Android SDK Platform 36 is missing from the runner.'
+            exit 1
+          }
+
+      # Bash also supports checkouts where the wrapper lacks an executable bit.
+      - name: Run unit tests and assemble the debug APK
+        run: >-
+          bash ./gradlew --no-daemon --console=plain
+          :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload unit test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vigil-unit-tests
+          path: app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify the debug APK
+        run: bash tools/verify-debug-apk.sh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vigil-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  android-simulation:
+    name: Room and Android UI simulation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The v1→v2→v3 Room checks and Compose smoke tests only run with this flag.
+      - name: Run Robolectric tests
+        run: >-
+          bash ./gradlew --no-daemon --console=plain
+          :app:testDebugUnitTest :app:lintDebug -PvigilUiTests=true
+
+      - name: Upload Robolectric and lint reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vigil-android-simulation-reports
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 7
