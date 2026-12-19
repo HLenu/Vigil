@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val runUiTests = providers.gradleProperty("vigilUiTests").orNull == "true"
+
 android {
     namespace = "dev.vigil.komari"
     compileSdk = 36
@@ -39,7 +41,12 @@ android {
         buildConfig = true
     }
 
+    if (runUiTests) {
+        sourceSets["test"].kotlin.directories.add("src/robolectric/java")
+    }
+
     testOptions {
+        unitTests.isIncludeAndroidResources = runUiTests
         unitTests.isReturnDefaultValues = true
     }
 }
@@ -86,6 +93,12 @@ dependencies {
 
     implementation(libs.datastore.preferences)
 
+    if (runUiTests) {
+        testImplementation("org.robolectric:robolectric:4.16.1")
+        testImplementation(platform(libs.compose.bom))
+        testImplementation(libs.compose.ui.test.junit4)
+        testImplementation(libs.androidx.junit)
+    }
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlinx.coroutines.test)

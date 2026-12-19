@@ -100,7 +100,7 @@
     <string name="theme_oled">OLED 纯黑</string>
     <string name="sheet_language">语言</string>
     <string name="sheet_demo_scenarios">原型形态切换（演示数据）</string>
-    <string name="sheet_disconnect">断开并重新连接面板</string>
+    <string name="sheet_disconnect">移除此面板</string>
     <string name="sheet_exit_demo">退出演示，连接真实面板</string>
     <string name="sheet_capabilities">探测能力</string>
 
@@ -200,4 +200,7 @@
     <string name="peak_failed">报告读取失败，请返回线路重试。</string>
     <string name="peak_share_failed">暂时无法分享，请检查可用存储或分享应用。</string>
     <string name="peak_loading">正在读取本机归档…</string>
+    <string name="sheet_remove_title">移除 %1$s？</string>
+    <string name="sheet_remove_detail">这会删除本机保存的登录凭据、节点缓存、历史归档、时间线和该面板的流量设置，并停止后台检查。服务器上的数据会保留。</string>
+    <string name="sheet_confirm_remove">确认移除</string>
 </resources>

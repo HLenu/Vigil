@@ -44,6 +44,7 @@ object NodeDetailContract {
         val revealIp: Boolean = false,
         val isLoading: Boolean = true,
         val fromCache: Boolean = false,
+        val liveStale: Boolean = false,
         val updatedAtMs: Long = 0L,
         val languageTag: String = "zh",
     ) : UiState

@@ -24,11 +24,7 @@ class LocalDutyRepositoryImpl(
         dutyDao.observePinnedUuids(panelId).map { it.toSet() }
 
     override suspend fun togglePinned(panelId: Long, nodeUuid: String) = withContext(Dispatchers.IO) {
-        if (dutyDao.isPinned(panelId, nodeUuid) > 0) {
-            dutyDao.unpin(panelId, nodeUuid)
-        } else {
-            dutyDao.pin(PinnedNodeEntity(panelId, nodeUuid))
-        }
+        dutyDao.togglePin(PinnedNodeEntity(panelId, nodeUuid))
     }
 
     override fun observeSilences(panelId: Long): Flow<Map<String, Long>> =

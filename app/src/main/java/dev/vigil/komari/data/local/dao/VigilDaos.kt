@@ -82,17 +82,30 @@ interface PanelDao {
 
 @Dao
 interface MonitorCacheDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM panels WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
+
     @Query("SELECT * FROM node_snapshot_cache WHERE panel_id = :panelId LIMIT 1")
     suspend fun getNodeSnapshot(panelId: Long): NodeSnapshotCacheEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertNodeSnapshot(entity: NodeSnapshotCacheEntity)
+    suspend fun insertNodeSnapshot(entity: NodeSnapshotCacheEntity)
+
+    @Transaction
+    suspend fun upsertNodeSnapshot(entity: NodeSnapshotCacheEntity) {
+        if (exists(entity.panelId)) insertNodeSnapshot(entity)
+    }
 
     @Query("SELECT * FROM node_history_cache WHERE panel_id = :panelId AND node_uuid = :nodeUuid AND hours = :hours LIMIT 1")
     suspend fun getNodeHistory(panelId: Long, nodeUuid: String, hours: Int): NodeHistoryCacheEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertNodeHistory(entity: NodeHistoryCacheEntity)
+    suspend fun insertNodeHistory(entity: NodeHistoryCacheEntity)
+
+    @Transaction
+    suspend fun upsertNodeHistory(entity: NodeHistoryCacheEntity) {
+        if (exists(entity.panelId)) insertNodeHistory(entity)
+    }
 
     @Query("DELETE FROM node_snapshot_cache WHERE panel_id = :panelId")
     suspend fun clearSnapshot(panelId: Long)
@@ -103,6 +116,9 @@ interface MonitorCacheDao {
 
 @Dao
 interface DutyDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM panels WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
+
     @Query("SELECT node_uuid FROM pinned_nodes WHERE panel_id = :panelId")
     fun observePinnedUuids(panelId: Long): Flow<List<String>>
 
@@ -111,6 +127,13 @@ interface DutyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun pin(entity: PinnedNodeEntity)
+
+    @Transaction
+    suspend fun togglePin(entity: PinnedNodeEntity) {
+        if (!exists(entity.panelId)) return
+        if (isPinned(entity.panelId, entity.nodeUuid) > 0) unpin(entity.panelId, entity.nodeUuid)
+        else pin(entity)
+    }
 
     @Query("DELETE FROM pinned_nodes WHERE panel_id = :panelId AND node_uuid = :nodeUuid")
     suspend fun unpin(panelId: Long, nodeUuid: String)
@@ -135,6 +158,7 @@ interface DutyDao {
 
     @Transaction
     suspend fun beginMaintenance(window: SilenceEntity, event: DerivedEventEntity) {
+        if (!exists(window.panelId)) return
         truncateMaintenance(window.panelId, window.nodeUuid, event.startMs)
         upsertSilence(window)
         upsertEvents(listOf(event))
@@ -150,7 +174,14 @@ interface DutyDao {
     fun observeEvents(panelId: Long, limit: Int): Flow<List<DerivedEventEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertEvents(events: List<DerivedEventEntity>)
+    suspend fun insertEvents(events: List<DerivedEventEntity>)
+
+    @Transaction
+    suspend fun upsertEvents(events: List<DerivedEventEntity>) {
+        for ((panelId, rows) in events.groupBy { it.panelId }) {
+            if (exists(panelId)) insertEvents(rows)
+        }
+    }
 
     @Query("DELETE FROM derived_events WHERE panel_id = :panelId")
     suspend fun clearEvents(panelId: Long)

@@ -3,6 +3,7 @@ package dev.vigil.komari
 import dev.vigil.komari.data.remote.dto.NodeStatusDto
 import dev.vigil.komari.data.local.HourlyPing
 import dev.vigil.komari.data.repository.lossEvents
+import dev.vigil.komari.data.repository.archiveGap
 import dev.vigil.komari.domain.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -81,5 +82,16 @@ class IncidentTest {
         assertEquals(2, events.distinctBy { it.id }.size)
         assertEquals(2, EventDerivation.mergeNearbyEvents(events).size)
         assertEquals(1, incidents(events, 0L, 2 * HOUR_MS).size)
+    }
+
+    @Test fun crossSyncGapOnlyAfterPriorSampleAndBeyondNormalInterval() {
+        val node = DemoFixtures.nodesFor(DemoScenario.SINGLE_NODE, 100 * HOUR_MS).first()
+        assertNull(archiveGap(1, node, null, 100 * HOUR_MS, true))
+        assertNull(archiveGap(1, node, 10 * HOUR_MS, 11 * HOUR_MS, true))
+        val missing = archiveGap(1, node, 10 * HOUR_MS, 82 * HOUR_MS, false)!!
+        assertEquals(EventType.GAP, missing.type)
+        assertEquals(10 * HOUR_MS, missing.startMs)
+        assertEquals(82 * HOUR_MS, missing.endMs)
+        assertEquals(missing.id, archiveGap(1, node, 10 * HOUR_MS, 82 * HOUR_MS, true)?.id)
     }
 }

@@ -84,6 +84,17 @@ internal fun syncSlices(cursor: Long, now: Long, preserveHours: Int): List<Archi
     }
 }
 
+internal fun archiveGap(panel: Long, node: Node, previous: Long?, first: Long, english: Boolean): DerivedEvent? {
+    if (previous == null || first - previous <= HOUR_MS * 3 / 2) return null
+    return DerivedEvent(
+        "$panel:${node.uuid}:gap:$previous", panel, node.uuid, node.name,
+        EventType.GAP, EventSeverity.INFO,
+        if (english) "Archive gap" else "未监测 · 归档中断",
+        if (english) "No load reports in the local archive" else "本机归档中没有这段时间的负载上报",
+        previous, first,
+    )
+}
+
 internal fun lossEvents(rows: List<HourlyPing>, node: Node, end: Long, english: Boolean): List<DerivedEvent> =
     rows.filter { it.hour + HOUR_MS <= end && it.samples >= 2 && it.loss >= 5.0 && !it.sampled }.map {
         val label = if (english) "Packet loss" else "丢包"
@@ -205,8 +216,12 @@ class ArchiveRepository(
                         ).filter { it.type != EventType.EXPIRING_SOON || slice.end == now }
                         cursor = cursor.copy(loadEnd = slice.end)
                         db.withTransaction {
+                            val first = rows.firstOrNull()
+                            val gap = first?.let {
+                                archiveGap(panel.id, node, dao.previousLoadAt(panel.id, id, it.hour), it.firstAt, english)
+                            }
                             dao.putLoads(rows)
-                            saveEvents(events)
+                            saveEvents(events + listOfNotNull(gap))
                             dao.putCursor(cursor)
                         }
                     }

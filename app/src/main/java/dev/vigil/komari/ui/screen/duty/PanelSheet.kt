@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,23 @@ fun PanelSheet(
 ) {
     val colors = VigilThemeTokens.colors
     val panel = state.panel
+    var confirm by remember(panel?.id) { mutableStateOf(false) }
+    if (confirm && panel != null && !state.isDemo) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.sheet_remove_title, panel.displayName)) },
+            text = { Text(stringResource(R.string.sheet_remove_detail)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onEvent(DutyContract.Event.DisconnectPanel)
+                }) { Text(stringResource(R.string.sheet_confirm_remove), color = colors.crit) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.traffic_cancel)) }
+            },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -155,7 +174,10 @@ fun PanelSheet(
                 } else {
                     stringResource(R.string.sheet_disconnect)
                 },
-                onClick = { onEvent(DutyContract.Event.DisconnectPanel) },
+                onClick = {
+                    if (state.isDemo) onEvent(DutyContract.Event.DisconnectPanel)
+                    else confirm = true
+                },
                 modifier = Modifier.fillMaxWidth(),
                 accentColor = colors.crit,
             )

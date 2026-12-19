@@ -1,7 +1,9 @@
 package dev.vigil.komari.ui.screen.detail
 
 import androidx.lifecycle.viewModelScope
-import dev.vigil.komari.core.format.Formatters
+import dev.vigil.komari.domain.model.PanelInstance
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import dev.vigil.komari.core.mvi.MviViewModel
 import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import dev.vigil.komari.domain.model.DemoFixtures
@@ -40,6 +42,8 @@ class NodeDetailViewModel(
 
     private var historyJob: Job? = null
     private var liveStatusJob: Job? = null
+    private var visible = false
+    private var live: LiveHistory? = null
     private val demoScenario: DemoScenario =
         DemoScenario.entries.firstOrNull { it.name == demoScenarioKey } ?: DemoScenario.MULTI_ANOMALY
 
@@ -83,7 +87,8 @@ class NodeDetailViewModel(
     private fun load(range: DetailTimeRange, forceRefreshNode: Boolean = false) {
         historyJob?.cancel()
         liveStatusJob?.cancel()
-        setState { copy(isLoading = true) }
+        live = null
+        setState { copy(isLoading = true, liveStale = false) }
         historyJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
             val resolvedLang = prefsRepository.preferencesFlow.first().languageTag
@@ -152,15 +157,6 @@ class NodeDetailViewModel(
                 pingTasks = pingHistory.pingTasks
                 fromCache = pingHistory.fromCache
                 updatedAtMs = pingHistory.updatedAtMs
-                liveStatusJob = viewModelScope.launch {
-                    nodeRepository.observeLiveStatuses(panel, pollIntervalMs = 3_000L)
-                        .catch { /* keep last snapshot visible */ }
-                        .collect { map ->
-                            map[nodeUuid]?.let { liveNode ->
-                                setState { copy(node = liveNode) }
-                            }
-                        }
-                }
             } else {
                 val res = nodeRepository.loadNodeHistory(panel, nodeUuid, range.hours)
                 loadRecs = res.loadRecords
@@ -193,6 +189,50 @@ class NodeDetailViewModel(
                     updatedAtMs = updatedAtMs,
                 )
             }
+            if (range == DetailTimeRange.LIVE) {
+                live = LiveHistory(loadRecs)
+                startLive(panel)
+            }
+        }
+    }
+
+    fun setVisible(value: Boolean) {
+        visible = value
+        liveStatusJob?.cancel()
+        if (!value) {
+            setState { copy(revealIp = false) }
+        } else currentState.panel?.let { startLive(it) }
+    }
+
+    private fun startLive(panel: PanelInstance) {
+        if (!visible) return
+        val history = live ?: return
+        if (isDemo) return
+        liveStatusJob?.cancel()
+        liveStatusJob = viewModelScope.launch {
+            kotlinx.coroutines.coroutineScope {
+                var lastFrame = System.currentTimeMillis()
+                launch {
+                    while (isActive) {
+                        delay(10_000L)
+                        if (System.currentTimeMillis() - lastFrame >= 30_000L) setState { copy(liveStale = true) }
+                    }
+                }
+                nodeRepository.observeLiveStatuses(panel, pollIntervalMs = 3_000L)
+                    .catch { setState { copy(liveStale = true) } }
+                    .collect { map ->
+                        val reading = map[nodeUuid] ?: return@collect
+                        lastFrame = System.currentTimeMillis()
+                        val next = withContext(Dispatchers.Default) { history.append(reading, lastFrame) }
+                        setState {
+                            val focus = scrubIndex?.let { series.timestampsMs.getOrNull(it) }
+                            copy(node = reading, liveStale = !reading.hasStatus,
+                                series = next ?: series,
+                                scrubIndex = if (next == null || focus == null) scrubIndex
+                                    else next.timestampsMs.binarySearch(focus).takeIf { it >= 0 })
+                        }
+                    }
+            }
         }
     }
 
@@ -224,59 +264,5 @@ class NodeDetailViewModel(
                 setState { copy(isSilenced = true) }
             }
         }
-    }
-
-    /**
-     * Converts load records into aligned series while explicitly inserting null gap markers
-     * wherever the delta exceeds 3x the median sampling interval (never interpolates gaps).
-     */
-    private fun buildAlignedSeriesWithGaps(records: List<LoadRecord>): AlignedSeries {
-        val parsed = records.mapNotNull { rec ->
-            Formatters.parseIsoToEpochMs(rec.time)?.let { it to rec }
-        }.sortedBy { it.first }
-
-        if (parsed.isEmpty()) return AlignedSeries()
-
-        val medianStep = if (parsed.size >= 3) {
-            val deltas = parsed.zipWithNext { a, b -> (b.first - a.first).coerceAtLeast(1L) }.sorted()
-            deltas[deltas.size / 2].coerceAtLeast(1_000L)
-        } else 60_000L
-        val gapThreshold = medianStep * 3L
-
-        val ts = ArrayList<Long>(parsed.size + 8)
-        val cpu = ArrayList<Double?>(parsed.size + 8)
-        val mem = ArrayList<Double?>(parsed.size + 8)
-        val disk = ArrayList<Double?>(parsed.size + 8)
-        val netIn = ArrayList<Double?>(parsed.size + 8)
-        val netOut = ArrayList<Double?>(parsed.size + 8)
-        val tcp = ArrayList<Double?>(parsed.size + 8)
-        val udp = ArrayList<Double?>(parsed.size + 8)
-        val processes = ArrayList<Int?>(parsed.size + 8)
-
-        parsed.forEachIndexed { idx, (timeMs, rec) ->
-            if (idx > 0 && timeMs - parsed[idx - 1].first >= gapThreshold) {
-                val mid = (parsed[idx - 1].first + timeMs) / 2L
-                ts += mid
-                cpu += null
-                mem += null
-                disk += null
-                netIn += null
-                netOut += null
-                tcp += null
-                udp += null
-                processes += null
-            }
-            ts += timeMs
-            cpu += rec.cpu
-            mem += rec.ramPercent
-            disk += rec.diskPercent
-            netIn += rec.netIn.toDouble()
-            netOut += rec.netOut.toDouble()
-            tcp += (rec.connections - rec.connectionsUdp).coerceAtLeast(0).toDouble()
-            processes += rec.process
-            udp += rec.connectionsUdp.toDouble()
-        }
-
-        return AlignedSeries(ts, cpu, mem, disk, netIn, netOut, tcp, udp, processes)
     }
 }

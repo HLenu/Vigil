@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.vigil.komari.R
 import dev.vigil.komari.core.format.Formatters
 import dev.vigil.komari.domain.model.AuthType
@@ -77,6 +78,10 @@ fun NodeDetailScreen(
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.setVisible(true)
+        onStopOrDispose { viewModel.setVisible(false) }
+    }
     val colors = VigilThemeTokens.colors
     val context = LocalContext.current
     val english = state.languageTag.startsWith("en")
@@ -192,6 +197,11 @@ fun NodeDetailScreen(
                 .weight(1f)
                 .padding(horizontal = VigilMetrics.PagePadding),
         ) {
+            if (state.liveStale && state.timeRange == DetailTimeRange.LIVE) {
+                item("live-source") {
+                    Text(stringResource(R.string.duty_stale), style = VigilTextStyles.Caption, color = colors.warn)
+                }
+            }
             if (state.fromCache && !state.isLoading) {
                 item("history-source") {
                     val message = if (state.updatedAtMs > 0L) {
