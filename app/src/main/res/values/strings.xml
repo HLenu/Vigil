@@ -226,4 +226,7 @@
     <string name="probe_guest">游客模式</string>
     <string name="probe_guest_help">游客可只读查看公开站点，不能打开终端或管理节点。</string>
     <string name="probe_history">• 面板保留历史 · 负载 %1$dh · 延迟 %2$dh</string>
+    <string name="widget_status">Vigil · 值班状态</string>
+    <string name="widget_attention">Vigil · 需要关注</string>
+    <string name="widget_names">在桌面小组件中显示节点名</string>
 </resources>

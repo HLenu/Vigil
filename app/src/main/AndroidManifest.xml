@@ -22,6 +22,24 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/report_paths" />
         </provider>
+        <receiver
+            android:name=".ui.widget.StatusWidget"
+            android:label="@string/widget_status"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_status" />
+        </receiver>
+        <receiver
+            android:name=".ui.widget.AttentionWidget"
+            android:label="@string/widget_attention"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_attention" />
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"

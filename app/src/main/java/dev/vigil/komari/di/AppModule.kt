@@ -77,6 +77,7 @@ val appModule = module {
         ).build()
     }
     single { get<VigilDatabase>().archiveDao() }
+    single { dev.vigil.komari.ui.widget.WidgetPublisher(androidApplication(), get(), get(), get(), get()) }
     single { AlertProcessor(get(), get(), androidApplication()) }
     single { ArchiveRepository(get(), get(), get(), get()) }
     single { get<VigilDatabase>().panelDao() }
@@ -90,7 +91,7 @@ val appModule = module {
     viewModel { params -> OnboardingViewModel(get(), get(), params.get(0)) }
     viewModel { RoutesViewModel(get()) }
     viewModel { TrafficViewModel(get(), get()) }
-    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { params ->
         NodeDetailViewModel(
             nodeUuid = params.get(0),

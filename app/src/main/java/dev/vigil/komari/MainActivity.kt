@@ -42,10 +42,12 @@ class MainActivity : AppCompatActivity() {
     private val panelRepo: PanelRepository by inject()
 
     private val dutyDao: DutyDao by inject()
+    private var openWidget by mutableStateOf(false)
     private var pendingEvent by mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openWidget = intent.action == dev.vigil.komari.ui.widget.WIDGET_OPEN
         pendingEvent = intent.getStringExtra(AlertWorker.EVENT)
     }
 
@@ -97,6 +99,10 @@ class MainActivity : AppCompatActivity() {
                     startIsDemo = false
                     navController.navigate(VigilRoute.DutyHome()) { popUpTo(0) { inclusive = true } }
                     if (uuid != null) navController.navigate(VigilRoute.NodeDetail(nodeUuid = uuid))
+                }
+                LaunchedEffect(openWidget) {
+                    if (openWidget && startIsDuty && !startIsDemo) replaceHome()
+                    openWidget = false
                 }
                 LaunchedEffect(pendingEvent) {
                     val eventId = pendingEvent ?: return@LaunchedEffect

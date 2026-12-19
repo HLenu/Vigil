@@ -38,6 +38,7 @@ class DutyViewModel(
     private val prefsRepository: UserPreferencesRepository,
     private val archive: ArchiveRepository,
     private val alerts: AlertProcessor,
+    private val widgets: dev.vigil.komari.ui.widget.WidgetPublisher,
 ) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
     DutyContract.State()
 ) {
@@ -98,6 +99,9 @@ class DutyViewModel(
                 viewModelScope.launch { prefsRepository.dismissArchiveBanner() }
             }
             is DutyContract.Event.SetPanelSheetVisible -> setState { copy(showPanelSheet = event.visible) }
+            is DutyContract.Event.SetWidgetNames -> {
+                viewModelScope.launch { prefsRepository.setWidgetNames(event.enabled) }
+            }
             is DutyContract.Event.SetAllPanels -> {
                 viewModelScope.launch { prefsRepository.setMonitorAllPanels(event.enabled) }
             }
@@ -356,6 +360,18 @@ class DutyViewModel(
     ) {
         val now = System.currentTimeMillis()
         val english = currentState.languageTag.startsWith("en")
+        if (!fromCache && !currentState.isDemo && !closing) {
+            val snapshot = NodeSnapshotResult(nodes, updatedAtMs, fromCache = false)
+            viewModelScope.launch {
+                try {
+                    widgets.updateLive(panelId, snapshot)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The launcher can disappear during widget removal.
+                }
+            }
+        }
         if (!fromCache && currentState.preferences.notificationsEnabled && !currentState.isDemo && !closing) {
             viewModelScope.launch {
                 try {

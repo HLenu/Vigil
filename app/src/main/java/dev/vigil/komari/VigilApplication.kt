@@ -16,6 +16,8 @@ class VigilApplication : Application() {
             androidContext(this@VigilApplication)
             modules(appModule)
         }
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).observeSchedule(this, app.koin.get(), app.koin.get())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.observeSchedule(this, app.koin.get(), app.koin.get())
+        app.koin.get<dev.vigil.komari.ui.widget.WidgetPublisher>().observe(scope)
     }
 }

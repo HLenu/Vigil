@@ -226,4 +226,7 @@
     <string name="probe_guest">Guest access</string>
     <string name="probe_guest_help">Guests can view public data. Terminal and management actions are unavailable.</string>
     <string name="probe_history">• Panel retention · load %1$dh · latency %2$dh</string>
+    <string name="widget_status">Vigil · Status</string>
+    <string name="widget_attention">Vigil · Attention</string>
+    <string name="widget_names">Show node names on home screen widgets</string>
 </resources>

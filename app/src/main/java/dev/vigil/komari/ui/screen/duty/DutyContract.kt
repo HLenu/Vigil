@@ -81,6 +81,7 @@ object DutyContract {
         data object DismissArchiveBanner : Event
         data class SetTimeline(val visible: Boolean) : Event
         data class SetPanelSheetVisible(val visible: Boolean) : Event
+        data class SetWidgetNames(val enabled: Boolean) : Event
         data class SetAllPanels(val enabled: Boolean) : Event
         data class SaveAlerts(val preferences: UserPreferences) : Event
         data class SetThemeMode(val mode: ThemeMode) : Event
