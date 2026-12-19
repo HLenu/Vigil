@@ -44,6 +44,12 @@ fun RoutesPane(
     val state = current.takeIf { it.request == request } ?: RoutesState(request, loading = true)
     val colors = VigilThemeTokens.colors
     var sort by rememberSaveable { mutableStateOf(RouteSort.P95) }
+    var inspect by rememberSaveable(request.panel.id, request.scenario) { mutableStateOf<String?>(null) }
+    val inspectedRow = state.rows.firstOrNull { it.key == inspect }
+    if (inspectedRow != null) {
+        PeakPane(request, inspectedRow, back = { inspect = null })
+        return
+    }
     val candidates = state.candidates
     val picks = state.selection.mapNotNull { key -> candidates.find { it.key == key } }
     val upper = picks.flatMap { it.stats.buckets }.maxOfOrNull { it.p90Ms } ?: 0.0
@@ -89,7 +95,7 @@ fun RoutesPane(
                         color = colors.inkMuted, modifier = Modifier.padding(vertical = 6.dp))
                 }
                 items(picks, key = { "plot/${it.key}" }) { row ->
-                    RoutePlot(row, state.single, scale, onOpenNode)
+                    RoutePlot(row, state.single, scale, onOpenNode) { inspect = row.key }
                 }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -163,10 +169,12 @@ private fun Verdict(a: RouteRow, b: RouteRow, single: Boolean) {
 }
 
 @Composable
-private fun RoutePlot(row: RouteRow, single: Boolean, scale: Double, open: (String) -> Unit) {
+private fun RoutePlot(row: RouteRow, single: Boolean, scale: Double, open: (String) -> Unit, report: () -> Unit) {
     val colors = VigilThemeTokens.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(row.label(single), Modifier.weight(1f), style = VigilTextStyles.BodyStrong, color = colors.ink)
+        Action(stringResource(R.string.peak_title), onClick = report)
+        Spacer(Modifier.width(8.dp))
         Action(stringResource(R.string.routes_detail)) { open(row.uuid) }
     }
     SourceNotice(row)

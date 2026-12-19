@@ -26,9 +26,10 @@ import dev.vigil.komari.data.local.entity.SilenceEntity
         TrafficSetting::class,
         ArchiveCursor::class,
         SavedAlertState::class,
+        PingIntervalRow::class,
     ],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
     exportSchema = true,
 )
 abstract class VigilDatabase : RoomDatabase() {

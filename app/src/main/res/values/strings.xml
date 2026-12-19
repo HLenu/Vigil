@@ -189,4 +189,15 @@
     <string name="alert_criteria">连续两次检查达到 CPU 90% 或内存 92% 时提醒。流量提醒采用流量页的额度和预测。</string>
     <string name="alert_empty">请至少选一项提醒</string>
     <string name="onboard_address_help">支持 Komari 1.6.x。请填写 HTTPS 地址，可包含反向代理路径。凭据使用本机 Android Keystore 加密保存。</string>
+    <string name="peak_title">晚高峰报告</string>
+    <string name="peak_back">返回线路</string>
+    <string name="peak_collecting">已积累 %1$d / 7 天。每天的高峰和其他时段都要有探测，才能生成七日报告。</string>
+    <string name="peak_coverage">时段覆盖 · 每格为一天，斜纹表示缺测</string>
+    <string name="peak_help">统计最近七个完整自然日，采用设备时区。丢包按探测次数计算，延迟仅用成功样本。晚高峰有缺测或抽样时不评最差一晚。</string>
+    <string name="peak_share_png">分享 PNG</string>
+    <string name="peak_share_text">分享文本</string>
+    <string name="peak_mask">导出隐藏节点名、目标名、地址及面板信息，仅保留任务编号。</string>
+    <string name="peak_failed">报告读取失败，请返回线路重试。</string>
+    <string name="peak_share_failed">暂时无法分享，请检查可用存储或分享应用。</string>
+    <string name="peak_loading">正在读取本机归档…</string>
 </resources>

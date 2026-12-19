@@ -121,6 +121,7 @@ class ArchiveRepository(
                 db.withTransaction {
                     dao.pruneLoads(cutoff)
                     dao.prunePings(cutoff)
+                    dao.pruneIntervals(now - 9 * 24 * HOUR_MS)
                     dao.pruneEvents(cutoff)
                     dao.pruneSilences(now)
                 }
@@ -174,11 +175,20 @@ class ArchiveRepository(
                 for (slice in syncSlices(previous, now, keep)) {
                     if (db.panelDao().getActive()?.id != panel.id) return false
                     if (ping) {
-                        val data = rpc.getPingRecords(panel.baseUrl, token, id, slice.hours, panel.authType, slice.end)
-                        val rows = pingBuckets(panel.id, id, data.toHistory(id), slice.start, slice.end)
+                        val data = rpc.getPingRecords(panel.baseUrl, token, id, slice.hours, panel.authType, slice.end, maxCount = 16_000)
+                        val history = data.toHistory(id)
+                        val rows = pingBuckets(panel.id, id, history, slice.start, slice.end)
+                        val totals = history.tasks.associate { it.id to it.total }
+                        val start = maxOf(slice.start, now - 9 * 24 * HOUR_MS)
+                        val intervals = history.records.groupBy { it.taskId }.flatMap { (task, records) ->
+                            probeIntervals(records, start, slice.end, (totals[task] ?: 0) > records.size).map {
+                                PingIntervalRow(panel.id, id, task, it.start, it.encode(), it.lost, it.sampled)
+                            }
+                        }
                         cursor = cursor.copy(pingEnd = slice.end)
                         db.withTransaction {
                             dao.putPings(rows)
+                            dao.putIntervals(intervals)
                             saveEvents(lossEvents(rows, node, slice.end, english))
                             dao.putCursor(cursor)
                         }

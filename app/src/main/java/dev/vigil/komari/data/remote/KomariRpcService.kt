@@ -139,10 +139,12 @@ class KomariRpcService(private val httpClient: HttpClient) {
         hours: Int,
         authType: AuthType = AuthType.PASSWORD,
         windowEndMs: Long? = null,
+        maxCount: Int? = null,
     ): PingRecordsResponseDto {
         val params = buildJsonObject {
             put("uuid", uuid)
             put("type", "ping")
+            if (maxCount != null) put("maxCount", maxCount.coerceIn(1, 16_000))
             if (windowEndMs != null) {
                 put("start", Instant.ofEpochMilli(windowEndMs - hours * 3_600_000L).toString())
                 put("end", Instant.ofEpochMilli(windowEndMs).toString())

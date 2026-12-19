@@ -189,4 +189,15 @@
     <string name="alert_criteria">High load requires two checks at 90% CPU or 92% memory. Traffic alerts use the quota and projection from Traffic.</string>
     <string name="alert_empty">Select at least one rule</string>
     <string name="onboard_address_help">Use an HTTPS address for Komari 1.6.x. Reverse proxy paths are supported. Credentials are encrypted using Android Keystore.</string>
+    <string name="peak_title">Evening report</string>
+    <string name="peak_back">Back to routes</string>
+    <string name="peak_collecting">%1$d / 7 days recorded. Both evening and other probes are needed each day for the weekly report.</string>
+    <string name="peak_coverage">Coverage · one day per cell, hatched if missing</string>
+    <string name="peak_help">Seven completed days in device time. Loss uses all probes. Latency uses successful probes. Missing or sampled evening intervals disable worst-night ranking.</string>
+    <string name="peak_share_png">Share PNG</string>
+    <string name="peak_share_text">Share text</string>
+    <string name="peak_mask">Exports omit node and target names, addresses and panel details. Only the task number is retained.</string>
+    <string name="peak_failed">Could not load report. Return to routes and try again.</string>
+    <string name="peak_share_failed">Sharing failed. Check available storage and sharing apps.</string>
+    <string name="peak_loading">Reading local archive…</string>
 </resources>

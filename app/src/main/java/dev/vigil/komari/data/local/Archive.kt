@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import dev.vigil.komari.data.local.entity.PanelEntity
 import dev.vigil.komari.domain.model.Counters
+import dev.vigil.komari.domain.model.ProbeInterval
 import dev.vigil.komari.domain.model.MeterHour
 import dev.vigil.komari.domain.model.MeterReading
 import dev.vigil.komari.domain.model.TrafficPolicy
@@ -69,8 +70,28 @@ data class SavedAlertState(
     val active: Boolean, val failures: Int,
 )
 
+@Entity(
+    tableName = "ping_intervals", primaryKeys = ["panelId", "uuid", "taskId", "start"],
+    foreignKeys = [ForeignKey(entity = PanelEntity::class, parentColumns = ["id"],
+        childColumns = ["panelId"], onDelete = ForeignKey.CASCADE)],
+)
+data class PingIntervalRow(
+    val panelId: Long, val uuid: String, val taskId: Int, val start: Long,
+    val counts: String, val lost: Int, val sampled: Boolean,
+) {
+    fun decode() = ProbeInterval.decode(start, counts, lost, sampled)
+}
+
 @Dao
 interface ArchiveDao {
+    @Upsert suspend fun putIntervals(rows: List<PingIntervalRow>)
+
+    @Query("SELECT * FROM ping_intervals WHERE panelId = :id AND uuid = :uuid AND taskId = :task AND start >= :fromMs ORDER BY start")
+    fun intervals(id: Long, uuid: String, task: Int, fromMs: Long): Flow<List<PingIntervalRow>>
+
+    @Query("DELETE FROM ping_intervals WHERE start < :cutoff")
+    suspend fun pruneIntervals(cutoff: Long)
+
     @Upsert suspend fun putLoads(rows: List<HourlyLoad>)
     @Upsert suspend fun putPings(rows: List<HourlyPing>)
     @Upsert suspend fun putSetting(row: TrafficSetting)
