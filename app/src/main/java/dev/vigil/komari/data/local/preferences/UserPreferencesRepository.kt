@@ -16,6 +16,7 @@ private val Context.vigilDataStore: DataStore<Preferences> by preferencesDataSto
 data class UserPreferences(
     val themeMode: String = ThemeMode.SYSTEM.key,
     val archiveBannerDismissed: Boolean = false,
+    val notificationsEnabled: Boolean = false,
     val alertOfflineEnabled: Boolean = true,
     val alertOfflineMinutes: Int = 3,
     val alertTrafficEnabled: Boolean = true,
@@ -29,6 +30,7 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ARCHIVE_BANNER_DISMISSED = booleanPreferencesKey("archive_banner_dismissed")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val ALERT_OFFLINE_ENABLED = booleanPreferencesKey("alert_offline_enabled")
         val ALERT_OFFLINE_MINUTES = stringPreferencesKey("alert_offline_minutes")
         val ALERT_TRAFFIC_ENABLED = booleanPreferencesKey("alert_traffic_enabled")
@@ -41,6 +43,7 @@ class UserPreferencesRepository(private val context: Context) {
         UserPreferences(
             themeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.key,
             archiveBannerDismissed = prefs[Keys.ARCHIVE_BANNER_DISMISSED] ?: false,
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: false,
             alertOfflineEnabled = prefs[Keys.ALERT_OFFLINE_ENABLED] ?: true,
             alertOfflineMinutes = prefs[Keys.ALERT_OFFLINE_MINUTES]?.toIntOrNull()?.coerceIn(1, 60) ?: 3,
             alertTrafficEnabled = prefs[Keys.ALERT_TRAFFIC_ENABLED] ?: true,
@@ -59,12 +62,14 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setAlertDefaults(
+        notificationsEnabled: Boolean,
         offlineEnabled: Boolean,
         offlineMinutes: Int,
         trafficEnabled: Boolean,
         highLoadEnabled: Boolean,
     ) {
         context.vigilDataStore.edit {
+            it[Keys.NOTIFICATIONS_ENABLED] = notificationsEnabled && (offlineEnabled || trafficEnabled || highLoadEnabled)
             it[Keys.ALERT_OFFLINE_ENABLED] = offlineEnabled
             it[Keys.ALERT_OFFLINE_MINUTES] = offlineMinutes.coerceIn(1, 60).toString()
             it[Keys.ALERT_TRAFFIC_ENABLED] = trafficEnabled

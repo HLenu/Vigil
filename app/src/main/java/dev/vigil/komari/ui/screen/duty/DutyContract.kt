@@ -1,5 +1,6 @@
 package dev.vigil.komari.ui.screen.duty
 
+import dev.vigil.komari.data.local.preferences.UserPreferences
 import dev.vigil.komari.core.mvi.UiEffect
 import dev.vigil.komari.core.mvi.UiEvent
 import dev.vigil.komari.core.mvi.UiState
@@ -45,6 +46,7 @@ object DutyContract {
         val showArchiveBanner: Boolean = false,
         val showTimeline: Boolean = false,
         val showPanelSheet: Boolean = false,
+        val preferences: UserPreferences = UserPreferences(),
         val themeMode: ThemeMode = ThemeMode.SYSTEM,
         val languageTag: String = "zh",
     ) : UiState {
@@ -76,6 +78,7 @@ object DutyContract {
         data object DismissArchiveBanner : Event
         data class SetTimeline(val visible: Boolean) : Event
         data class SetPanelSheetVisible(val visible: Boolean) : Event
+        data class SaveAlerts(val preferences: UserPreferences) : Event
         data class SetThemeMode(val mode: ThemeMode) : Event
         data class SetLanguage(val tag: String) : Event
         data class SwitchDemoScenario(val scenario: DemoScenario) : Event

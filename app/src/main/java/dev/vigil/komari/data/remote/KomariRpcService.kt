@@ -224,9 +224,7 @@ class KomariRpcService(private val httpClient: HttpClient) {
                                     MapSerializer(String.serializer(), NodeStatusDto.serializer()),
                                     emptyMap(),
                                 )
-                                if (statusMap.isNotEmpty()) {
-                                    send(KomariWsEvent.Status(statusMap))
-                                }
+                                send(KomariWsEvent.Status(statusMap))
                                 matched = true
                             }
                         } catch (e: CancellationException) {

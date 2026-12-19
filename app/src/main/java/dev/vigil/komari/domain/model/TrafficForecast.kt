@@ -149,6 +149,7 @@ fun trafficReport(
     val covered = cycle.size.toLong() == ChronoUnit.DAYS.between(start, today) + 1
     val local = policy.useLocalDeltas
     val used = when {
+        !local && !node.hasStatus -> null
         local && !covered -> null
         local -> cycle.fold(Counters.ZERO) { total, day -> total + day.delta }.measured(type)
         else -> Counters(node.netTotalUp, node.netTotalDown).measured(type)

@@ -20,6 +20,10 @@ data class AlertConfig(
     val dndEnabled: Boolean = true,
     val dndStartHour: Int = 23,
     val dndEndHour: Int = 7,
+    val offlineEnabled: Boolean = true,
+    val highLoadEnabled: Boolean = true,
+    val otherRulesEnabled: Boolean = true,
+    val requireSustainedMemory: Boolean = false,
 )
 
 data class AlertRuleState(
@@ -66,19 +70,30 @@ object AlertEvaluator {
         config: AlertConfig,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        forecastRisk: Map<String, Boolean> = emptyMap(),
+        maintenance: Set<String> = emptySet(),
     ): AlertEvaluationResult {
         if (!config.enabled) return AlertEvaluationResult(emptyList(), previousStates)
 
-        val dndActive = isInDndWindow(nowMs, config, zoneId)
+        val quiet = isInDndWindow(nowMs, config, zoneId)
         val cooldownMs = config.cooldownMinutes.coerceAtLeast(1) * 60_000L
         val offlineDurationMs = config.offlineMinutes.coerceAtLeast(1) * 60_000L
         val alerts = mutableListOf<TriggeredAlert>()
         val nextStates = previousStates.toMutableMap()
 
         for (node in nodes) {
+            val dndActive = quiet || node.uuid in maintenance
             val offKey = "offline:${node.uuid}"
+            if (!node.hasStatus) {
+                // A missing status cannot prove recovery or continuous downtime.
+                nextStates[offKey]?.let { if (!it.isActive) nextStates[offKey] = it.copy(conditionSinceMs = 0) }
+                resetStreaks(node.uuid, nextStates)
+                continue
+            }
             val prevOff = nextStates[offKey] ?: AlertRuleState(offKey)
-            if (!node.isOnline) {
+            if (!config.offlineEnabled) {
+                nextStates.remove(offKey)
+            } else if (!node.isOnline) {
                 val since = if (prevOff.conditionSinceMs > 0L) prevOff.conditionSinceMs else nowMs
                 val durationMet = nowMs - since >= offlineDurationMs
                 val canFire = durationMet && !prevOff.isActive &&
@@ -117,33 +132,52 @@ object AlertEvaluator {
                 }
             }
 
-            if (!node.isOnline) continue
+            if (!node.isOnline) {
+                resetStreaks(node.uuid, nextStates)
+                continue
+            }
 
-            evaluateThreshold(
-                key = "cpu:${node.uuid}",
-                triggered = node.cpuUsage >= config.cpuThresholdPercent,
-                requireSustained = true,
-                title = "CPU 过高 · ${node.name}",
-                message = "当前 CPU ${node.cpuUsage.toInt()}%（阈值 ${config.cpuThresholdPercent}%）",
-                prevStates = nextStates,
-                alerts = alerts,
-                nowMs = nowMs,
-                cooldownMs = cooldownMs,
-                dndActive = dndActive,
-            )
+            forecastRisk[node.uuid]?.let { atRisk ->
+                evaluateThreshold(
+                    key = "forecast:${node.uuid}", triggered = atRisk, requireSustained = false,
+                    title = "流量超额风险 · ${node.name}", message = "本周期已超额或预计会超额",
+                    prevStates = nextStates, alerts = alerts, nowMs = nowMs,
+                    cooldownMs = maxOf(cooldownMs, 6 * 3_600_000L), dndActive = dndActive,
+                )
+            }
 
-            evaluateThreshold(
-                key = "mem:${node.uuid}",
-                triggered = node.memPercent >= config.memThresholdPercent,
-                requireSustained = false,
-                title = "内存过高 · ${node.name}",
-                message = "当前内存 ${node.memPercent.toInt()}%（阈值 ${config.memThresholdPercent}%）",
-                prevStates = nextStates,
-                alerts = alerts,
-                nowMs = nowMs,
-                cooldownMs = cooldownMs,
-                dndActive = dndActive,
-            )
+
+            if (config.highLoadEnabled) {
+                evaluateThreshold(
+                    key = "cpu:${node.uuid}",
+                    triggered = node.cpuUsage >= config.cpuThresholdPercent,
+                    requireSustained = true,
+                    title = "CPU 过高 · ${node.name}",
+                    message = "当前 CPU ${node.cpuUsage.toInt()}%（阈值 ${config.cpuThresholdPercent}%）",
+                    prevStates = nextStates,
+                    alerts = alerts,
+                    nowMs = nowMs,
+                    cooldownMs = cooldownMs,
+                    dndActive = dndActive,
+                )
+
+                evaluateThreshold(
+                    key = "mem:${node.uuid}",
+                    triggered = node.memPercent >= config.memThresholdPercent,
+                    requireSustained = config.requireSustainedMemory,
+                    title = "内存过高 · ${node.name}",
+                    message = "当前内存 ${node.memPercent.toInt()}%（阈值 ${config.memThresholdPercent}%）",
+                    prevStates = nextStates,
+                    alerts = alerts,
+                    nowMs = nowMs,
+                    cooldownMs = cooldownMs,
+                    dndActive = dndActive,
+                )
+            } else {
+                nextStates.remove("cpu:${node.uuid}")
+                nextStates.remove("mem:${node.uuid}")
+            }
+            if (!config.otherRulesEnabled) continue
 
             evaluateThreshold(
                 key = "disk:${node.uuid}",
@@ -213,6 +247,12 @@ object AlertEvaluator {
         return AlertEvaluationResult(alerts, nextStates)
     }
 
+    private fun resetStreaks(uuid: String, states: MutableMap<String, AlertRuleState>) {
+        for (key in listOf("cpu:$uuid", "mem:$uuid")) {
+            states[key]?.let { states[key] = it.copy(consecutiveFailures = 0, conditionSinceMs = 0) }
+        }
+    }
+
     private fun evaluateThreshold(
         key: String,
         triggered: Boolean,
@@ -227,7 +267,7 @@ object AlertEvaluator {
     ) {
         val prev = prevStates[key] ?: AlertRuleState(key)
         if (triggered) {
-            val streak = prev.consecutiveFailures + 1
+            val streak = (prev.consecutiveFailures + 1).coerceAtMost(2)
             val sustainedOk = !requireSustained || streak >= 2
             val shouldFire = sustainedOk && !prev.isActive &&
                 canNotify(prev.lastTriggeredMs, nowMs, cooldownMs, dndActive)

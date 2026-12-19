@@ -52,6 +52,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun DutyScreen(
     demoMode: Boolean,
+    openTimeline: Boolean,
+    onTimelineOpened: () -> Unit,
     onOpenDetail: (nodeUuid: String, isDemo: Boolean, demoScenario: String, focusStartMs: Long, focusEndMs: Long) -> Unit,
     onNavigateOnboarding: () -> Unit,
     viewModel: DutyViewModel = koinViewModel(),
@@ -61,7 +63,17 @@ fun DutyScreen(
     val context = LocalContext.current
     val terminalProtoMsg = stringResource(R.string.duty_terminal_prototype_msg)
 
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.syncArchive() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.setVisible(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.setVisible(false) }
+
+    LaunchedEffect(openTimeline) {
+        if (openTimeline) {
+            viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.DUTY))
+            viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(false))
+            viewModel.onEvent(DutyContract.Event.SetTimeline(true))
+            onTimelineOpened()
+        }
+    }
 
     LaunchedEffect(demoMode) {
         viewModel.init(demoMode)

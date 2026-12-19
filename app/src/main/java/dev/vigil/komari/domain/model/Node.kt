@@ -68,6 +68,7 @@ data class Node(
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
         ?.let { parseNodeExpiryInstant(it, ZoneId.systemDefault()) },
+    val hasStatus: Boolean = true,
 ) {
     val memPercent: Double
         get() = if (memTotal > 0L) (memUsed.toDouble() / memTotal * 100.0).coerceIn(0.0, 100.0) else 0.0

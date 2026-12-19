@@ -1,6 +1,13 @@
 package dev.vigil.komari.ui.screen.duty
 
 import android.app.Application
+import dev.vigil.komari.data.repository.AlertProcessor
+import dev.vigil.komari.data.work.AlertWorker
+import dev.vigil.komari.domain.repository.NodeSnapshotResult
+import dev.vigil.komari.domain.model.PanelInstance
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import dev.vigil.komari.data.repository.ArchiveRepository
 import dev.vigil.komari.data.work.ArchiveWorker
 import androidx.appcompat.app.AppCompatDelegate
@@ -33,6 +40,7 @@ class DutyViewModel(
     private val dutyRepository: LocalDutyRepository,
     private val prefsRepository: UserPreferencesRepository,
     private val archive: ArchiveRepository,
+    private val alerts: AlertProcessor,
     private val context: Application,
 ) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
     DutyContract.State()
@@ -40,6 +48,10 @@ class DutyViewModel(
 
     private val observedHealth = ObservedHealth()
     private var initialized = false
+    private var visible = false
+    private var closing = false
+    private var refreshJob: Job? = null
+    private var initialJob: Job? = null
     private var archiveJob: Job? = null
     private var liveJob: Job? = null
     private var metaJob: Job? = null
@@ -90,6 +102,19 @@ class DutyViewModel(
                 viewModelScope.launch { prefsRepository.dismissArchiveBanner() }
             }
             is DutyContract.Event.SetPanelSheetVisible -> setState { copy(showPanelSheet = event.visible) }
+            is DutyContract.Event.SaveAlerts -> {
+                val p = event.preferences
+                val panel = currentState.panel ?: return
+                if (panel.isDemo) return
+                viewModelScope.launch {
+                    prefsRepository.setAlertDefaults(p.notificationsEnabled, p.alertOfflineEnabled,
+                        p.alertOfflineMinutes, p.alertTrafficEnabled, p.alertHighLoadEnabled)
+                    alerts.reset(panel.id)
+                    val enabled = prefsRepository.preferencesFlow.first().notificationsEnabled
+                    AlertWorker.schedule(context, panel.id, enabled)
+                    if (enabled) refreshNow()
+                }
+            }
             is DutyContract.Event.SetThemeMode -> {
                 viewModelScope.launch { prefsRepository.setThemeMode(event.mode) }
             }
@@ -124,6 +149,7 @@ class DutyViewModel(
                 }
                 setState {
                     copy(
+                        preferences = prefs,
                         themeMode = ThemeMode.fromKey(prefs.themeMode),
                         languageTag = prefs.languageTag,
                         attentionItems = recomputedAttention,
@@ -191,7 +217,7 @@ class DutyViewModel(
     }
 
     private fun loadRealPanel() {
-        viewModelScope.launch {
+        initialJob = viewModelScope.launch {
             val active = panelRepository.getActivePanel()
             if (active == null) {
                 sendEffect(DutyContract.Effect.NavigateOnboarding)
@@ -244,20 +270,47 @@ class DutyViewModel(
             setState { copy(isLoading = false) }
 
             ArchiveWorker.schedule(context, active.id)
+            AlertWorker.schedule(context, active.id, prefsRepository.preferencesFlow.first().notificationsEnabled)
             if (!refreshed.fromCache) syncArchive()
 
-            // 4. Live WS stream with graceful error handling
+            startLive(active)
+        }
+    }
+
+    fun setVisible(value: Boolean) {
+        visible = value
+        if (!value) {
             liveJob?.cancel()
-            liveJob = launch {
-                nodeRepository.observeLiveStatuses(active, pollIntervalMs = 3_000L)
-                    .catch { err ->
-                        setState { copy(fromCache = true, errorMessage = err.message) }
+            liveJob = null
+            return
+        }
+        val panel = currentState.panel ?: return
+        if (panel.isDemo || closing || initialJob?.isActive == true) return
+        startLive(panel)
+        if (System.currentTimeMillis() - currentState.lastUpdatedMs >= 30_000L) {
+            setState { copy(fromCache = true) }
+            refreshNow()
+        }
+        syncArchive()
+    }
+
+    private fun startLive(active: PanelInstance) {
+        if (!visible || closing || liveJob?.isActive == true) return
+        liveJob = viewModelScope.launch {
+            launch {
+                while (isActive) {
+                    delay(10_000)
+                    if (!currentState.fromCache && System.currentTimeMillis() - currentState.lastUpdatedMs >= 30_000L) {
+                        setState { copy(fromCache = true) }
                     }
-                    .collect { updatedMap ->
-                        val sorted = updatedMap.values.sortedWith(compareBy({ it.weight }, { it.name }))
-                        applyNodesSnapshot(active.id, sorted, System.currentTimeMillis(), fromCache = false, error = null)
-                    }
+                }
             }
+            nodeRepository.observeLiveStatuses(active, pollIntervalMs = 3_000L)
+                .catch { err -> setState { copy(fromCache = true, errorMessage = err.message) } }
+                .collect { updatedMap ->
+                    val sorted = updatedMap.values.sortedWith(compareBy({ it.weight }, { it.name }))
+                    applyNodesSnapshot(active.id, sorted, System.currentTimeMillis(), fromCache = false, error = null)
+                }
         }
     }
 
@@ -274,10 +327,15 @@ class DutyViewModel(
             return
         }
         val panel = currentState.panel ?: return
+        if (refreshJob?.isActive == true || closing) return
         setState { copy(isRefreshing = true) }
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             val res = nodeRepository.refreshNodes(panel)
             applyNodesSnapshot(panel.id, res.nodes, res.updatedAtMs, res.fromCache, res.errorMessage)
+            if (!res.fromCache) {
+                syncArchive()
+                if (currentState.fromCache || liveJob?.isActive != true) startLive(panel)
+            }
             setState { copy(isRefreshing = false) }
         }
     }
@@ -291,6 +349,17 @@ class DutyViewModel(
     ) {
         val now = System.currentTimeMillis()
         val english = currentState.languageTag.startsWith("en")
+        if (!fromCache && currentState.preferences.notificationsEnabled && !currentState.isDemo && !closing) {
+            viewModelScope.launch {
+                try {
+                    alerts.check(panelId, NodeSnapshotResult(nodes, updatedAtMs, fromCache = false))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A temporary notification or database failure must not stop the live feed.
+                }
+            }
+        }
         val prevNodesByUuid = currentState.nodes.associateBy { it.uuid }
 
         // Detect status flips for one-shot amber flash and transition events
@@ -323,8 +392,8 @@ class DutyViewModel(
 
         val attention = EventDerivation.buildAttentionItems(nodes, currentState.silences, now, english)
         val observation = when {
-            fromCache || nodes.isEmpty() -> null
-            attention.any { !it.node.isOnline || it.severity == EventSeverity.CRIT } -> HealthBucketState.CRIT
+            fromCache || nodes.isEmpty() || nodes.none { it.hasStatus } -> null
+            attention.any { it.severity == EventSeverity.CRIT } -> HealthBucketState.CRIT
             attention.isNotEmpty() -> HealthBucketState.WARN
             else -> HealthBucketState.NORMAL
         }
@@ -415,6 +484,9 @@ class DutyViewModel(
     }
 
     private fun disconnect() {
+        closing = true
+        initialJob?.cancel()
+        refreshJob?.cancel()
         liveJob?.cancel()
         metaJob?.cancel()
         previousOnlineByUuid = emptyMap()
@@ -425,7 +497,10 @@ class DutyViewModel(
             return
         }
         archiveJob?.cancel()
-        currentState.panel?.let { ArchiveWorker.cancel(context, it.id) }
+        currentState.panel?.let {
+            ArchiveWorker.cancel(context, it.id)
+            AlertWorker.schedule(context, it.id, false)
+        }
         viewModelScope.launch {
             panelRepository.disconnectActivePanel()
             sendEffect(DutyContract.Effect.NavigateOnboarding)

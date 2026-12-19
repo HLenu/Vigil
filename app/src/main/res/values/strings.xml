@@ -37,7 +37,7 @@
     <string name="onboard_alert_traffic">流量预计会超额</string>
     <string name="onboard_alert_high_load">CPU / 内存持续偏高</string>
     <string name="onboard_alert_dnd">夜间免打扰 23:00–07:00</string>
-    <string name="onboard_alert_bg_warn">后台检查受系统省电限制，可能延迟到 15–30 分钟。完整后台提醒将在首发版开放。</string>
+    <string name="onboard_alert_bg_warn">仅检查当前面板。后台约每 15 分钟检查一次，系统省电可能延迟。离线计时从首次观察到离线开始。</string>
     <string name="onboard_allow_notifications">允许通知</string>
     <string name="onboard_skip_enter">进入值班台</string>
 
@@ -181,4 +181,11 @@
     <string name="timeline_ping">任务 #%1$d · p95 %2$s ms · 丢包 %3$s%%</string>
     <string name="timeline_incidents">%1$d 组事件</string>
     <string name="timeline_more">查看全部</string>
+    <string name="alert_enable">开启本机提醒</string>
+    <string name="alert_disable">关闭本机提醒</string>
+    <string name="alert_save">保存提醒规则</string>
+    <string name="alert_denied">系统通知已关闭，点击前往系统设置</string>
+    <string name="alert_minutes">离线时长（分钟）</string>
+    <string name="alert_criteria">连续两次检查达到 CPU 90% 或内存 92% 时提醒。流量提醒采用流量页的额度和预测。</string>
+    <string name="alert_empty">请至少选一项提醒</string>
 </resources>

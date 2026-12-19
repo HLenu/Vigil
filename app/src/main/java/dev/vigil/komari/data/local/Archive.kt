@@ -80,6 +80,9 @@ interface ArchiveDao {
     @Query("SELECT * FROM archive_cursor WHERE panelId = :id")
     suspend fun cursors(id: Long): List<ArchiveCursor>
 
+    @Query("DELETE FROM alert_states WHERE panelId = :id")
+    suspend fun clearAlerts(id: Long)
+
     @Query("SELECT * FROM alert_states WHERE panelId = :id")
     suspend fun alerts(id: Long): List<SavedAlertState>
 

@@ -214,7 +214,7 @@ fun NodeDetailScreen(
                         )
                         Text(
                             text = buildString {
-                                append(if (node.isOnline) (if (english) "Online" else "正常") else (if (english) "Offline" else "离线"))
+                                append(if (!node.hasStatus) (if (english) "Unknown" else "未监测") else if (node.isOnline) (if (english) "Online" else "正常") else (if (english) "Offline" else "离线"))
                                 if (node.region.isNotBlank()) append(" · ${node.region}")
                                 if (node.panelName.isNotBlank()) append(" ${node.panelName}")
                                 if (node.isOnline && node.uptime > 0L) {

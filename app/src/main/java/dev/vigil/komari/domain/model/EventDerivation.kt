@@ -43,6 +43,12 @@ object EventDerivation {
             val updatedMs = Formatters.parseIsoToEpochMs(node.updatedAt)
 
             when {
+                !node.hasStatus -> items += NodeAttentionItem(
+                    node, if (isSilenced) EventSeverity.MAINTENANCE else EventSeverity.WARN,
+                    if (english) "UNKNOWN" else "未监测",
+                    if (english) "No current status from the panel" else "面板未返回当前状态",
+                    null, isSilenced,
+                )
                 !node.isOnline -> {
                     val ago = updatedMs?.let { Formatters.relativeMinutes(it, nowMs, english) } ?: ""
                     val cpuMem = if (english) {
@@ -172,6 +178,7 @@ object EventDerivation {
         val events = mutableListOf<DerivedEvent>()
         for (curr in currentNodes) {
             val prev = previousByUuid[curr.uuid] ?: continue
+            if (!prev.hasStatus || !curr.hasStatus) continue
             if (prev.isOnline && !curr.isOnline) {
                 events += DerivedEvent(
                     id = "${panelId}:${curr.uuid}:offline:$nowMs",

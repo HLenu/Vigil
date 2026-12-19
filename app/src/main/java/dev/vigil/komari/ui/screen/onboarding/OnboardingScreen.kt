@@ -88,7 +88,7 @@ fun OnboardingScreen(
 
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding) },
+        onResult = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding(it)) },
     )
 
     Column(
@@ -195,15 +195,17 @@ fun OnboardingScreen(
                 4 -> {
                     QuietOutlinedButton(
                         text = stringResource(R.string.onboard_skip_enter),
-                        onClick = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding) },
+                        onClick = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding(false)) },
                     )
                     QuietPrimaryButton(
                         text = stringResource(R.string.onboard_allow_notifications),
                         onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            if (!state.alertTrafficEnabled && !state.alertOfflineEnabled && !state.alertHighLoadEnabled) {
+                                viewModel.onEvent(OnboardingContract.Event.FinishOnboarding(false))
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
-                                viewModel.onEvent(OnboardingContract.Event.FinishOnboarding)
+                                viewModel.onEvent(OnboardingContract.Event.FinishOnboarding(true))
                             }
                         },
                     )

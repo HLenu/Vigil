@@ -131,13 +131,16 @@ class NodeRepositoryImpl(
             ).collect { event ->
                 if (event is KomariRpcService.KomariWsEvent.Status) {
                     val snapshot = synchronized(cacheLock) {
-                        val updated = lastNodesByPanel[panel.id].orEmpty().toMutableMap()
+                        val updated = lastNodesByPanel[panel.id].orEmpty().mapValues { (uuid, node) ->
+                            if (uuid in event.statusMap) node else node.copy(hasStatus = false, isOnline = false, latestPings = emptyList())
+                        }.toMutableMap()
                         for ((uuid, status) in event.statusMap) {
                             val existing = updated[uuid] ?: continue
                             val ramTotal = if (status.ramTotal > 0L) status.ramTotal else existing.memTotal
                             val diskTotal = if (status.diskTotal > 0L) status.diskTotal else existing.diskTotal
                             updated[uuid] = existing.copy(
                                 isOnline = status.online,
+                                hasStatus = true,
                                 cpuUsage = status.cpu,
                                 memUsed = status.ram,
                                 memTotal = ramTotal,
@@ -312,6 +315,7 @@ class NodeRepositoryImpl(
             region = flag,
             group = info.group.ifBlank { panel.displayName },
             isOnline = status?.online ?: false,
+            hasStatus = status != null,
             cpuUsage = status?.cpu ?: 0.0,
             memUsed = status?.ram ?: 0L,
             memTotal = memTotal,
@@ -346,7 +350,7 @@ class NodeRepositoryImpl(
             ipv6 = admin?.ipv6 ?: fallback?.ipv6.orEmpty(),
             agentVersion = admin?.version ?: fallback?.agentVersion.orEmpty(),
             publicRemark = admin?.publicRemark ?: fallback?.publicRemark.orEmpty(),
-            updatedAt = status?.lastReport?.ifBlank { info.updatedAt } ?: info.updatedAt,
+            updatedAt = status?.lastReport.orEmpty(),
             billingCycle = info.billingCycle,
             price = info.price,
             currency = info.currency,
@@ -442,6 +446,7 @@ private data class CachedNode(
     val latestPings: List<CachedPingDetail>,
     val panelId: Long,
     val panelName: String,
+    val hasStatus: Boolean = true,
 )
 
 @Serializable
@@ -497,7 +502,7 @@ private fun Node.toCached() = CachedNode(
     virtualization, arch, gpuName, trafficLimit, trafficLimitType, expiredAt, tags, ipv4, ipv6,
     agentVersion, publicRemark, updatedAt, billingCycle, price, currency,
     latestPings.map { CachedPingDetail(it.taskKey, it.name, it.latest, it.avg, it.loss, it.min, it.max) },
-    panelId, panelName,
+    panelId, panelName, hasStatus = hasStatus,
 )
 
 private fun CachedNode.toDomain() = Node(
@@ -507,7 +512,7 @@ private fun CachedNode.toDomain() = Node(
     virtualization, arch, gpuName, trafficLimit, trafficLimitType, expiredAt, tags, ipv4, ipv6,
     agentVersion, publicRemark, updatedAt, billingCycle, price, currency,
     latestPings.map { PingDetail(it.taskKey, it.name, it.latest, it.avg, it.loss, it.min, it.max) },
-    panelId, panelName,
+    panelId, panelName, hasStatus = hasStatus,
 )
 
 private fun LoadRecord.toCached() = CachedLoadRecord(

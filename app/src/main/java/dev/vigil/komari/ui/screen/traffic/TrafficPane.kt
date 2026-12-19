@@ -227,7 +227,7 @@ private val gib = BigDecimal.valueOf(1L shl 30)
 internal fun parseQuota(raw: String): Long? {
     if (raw.isBlank()) return 0
     if (!Regex("[0-9]{1,10}([.,][0-9]{1,30})?").matches(raw)) return null
-    return runCatching { raw.replace(',', '.').toBigDecimal().multiply(gib).toBigInteger().longValueExact() }
+    return runCatching { raw.replace(',', '.').toBigDecimal().multiply(gib).toBigInteger().toString().toLongOrNull() }
         .getOrNull()?.takeIf { it > 0 }
 }
 

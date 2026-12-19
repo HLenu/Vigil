@@ -8,6 +8,7 @@ import dev.vigil.komari.data.remote.KomariAuthService
 import dev.vigil.komari.data.remote.KomariRpcService
 import dev.vigil.komari.data.remote.SessionCookieInterceptor
 import dev.vigil.komari.data.remote.SessionManager
+import dev.vigil.komari.data.repository.AlertProcessor
 import dev.vigil.komari.data.repository.ArchiveRepository
 import dev.vigil.komari.data.repository.LocalDutyRepositoryImpl
 import dev.vigil.komari.data.repository.NodeRepositoryImpl
@@ -72,6 +73,7 @@ val appModule = module {
         ).build()
     }
     single { get<VigilDatabase>().archiveDao() }
+    single { AlertProcessor(get(), get(), androidApplication()) }
     single { ArchiveRepository(get(), get(), get(), get()) }
     single { get<VigilDatabase>().panelDao() }
     single { get<VigilDatabase>().monitorCacheDao() }
@@ -84,7 +86,7 @@ val appModule = module {
     viewModel { OnboardingViewModel(get(), get()) }
     viewModel { RoutesViewModel(get()) }
     viewModel { TrafficViewModel(get(), get()) }
-    viewModel { DutyViewModel(get(), get(), get(), get(), get(), androidApplication()) }
+    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get(), androidApplication()) }
     viewModel { params ->
         NodeDetailViewModel(
             nodeUuid = params.get(0),

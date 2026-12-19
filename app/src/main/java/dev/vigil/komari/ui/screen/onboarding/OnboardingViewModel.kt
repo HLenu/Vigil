@@ -56,7 +56,7 @@ class OnboardingViewModel(
             is OnboardingContract.Event.AlertOfflineToggled -> setState { copy(alertOfflineEnabled = event.enabled) }
             is OnboardingContract.Event.AlertTrafficToggled -> setState { copy(alertTrafficEnabled = event.enabled) }
             is OnboardingContract.Event.AlertHighLoadToggled -> setState { copy(alertHighLoadEnabled = event.enabled) }
-            OnboardingContract.Event.FinishOnboarding -> finishOnboarding()
+            is OnboardingContract.Event.FinishOnboarding -> finishOnboarding(event.allowNotifications)
             OnboardingContract.Event.BackClicked -> {
                 val target = (currentState.step - 1).coerceAtLeast(1)
                 setState { copy(step = target, errorMessage = null) }
@@ -169,10 +169,11 @@ class OnboardingViewModel(
         }
     }
 
-    private fun finishOnboarding() {
+    private fun finishOnboarding(allowed: Boolean) {
         val s = currentState
         viewModelScope.launch {
             prefsRepository.setAlertDefaults(
+                notificationsEnabled = allowed,
                 offlineEnabled = s.alertOfflineEnabled,
                 offlineMinutes = s.alertOfflineMinutes,
                 trafficEnabled = s.alertTrafficEnabled,

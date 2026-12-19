@@ -44,7 +44,7 @@ object OnboardingContract {
         data class AlertOfflineToggled(val enabled: Boolean) : Event
         data class AlertTrafficToggled(val enabled: Boolean) : Event
         data class AlertHighLoadToggled(val enabled: Boolean) : Event
-        data object FinishOnboarding : Event
+        data class FinishOnboarding(val allowNotifications: Boolean) : Event
         data object BackClicked : Event
         data object EnterDemo : Event
     }

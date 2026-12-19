@@ -2,6 +2,10 @@ package dev.vigil.komari
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.content.Intent
+import dev.vigil.komari.data.work.AlertWorker
+import dev.vigil.komari.data.local.dao.DutyDao
+import dev.vigil.komari.domain.model.HOUR_MS
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -36,8 +40,17 @@ class MainActivity : AppCompatActivity() {
     private val prefsRepo: UserPreferencesRepository by inject()
     private val panelRepo: PanelRepository by inject()
 
+    private val dutyDao: DutyDao by inject()
+    private var pendingEvent by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pendingEvent = intent.getStringExtra(AlertWorker.EVENT)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingEvent = intent.getStringExtra(AlertWorker.EVENT)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -78,6 +91,22 @@ class MainActivity : AppCompatActivity() {
                     VigilRoute.Onboarding
                 }
                 val navController = rememberNavController()
+                LaunchedEffect(pendingEvent) {
+                    val eventId = pendingEvent ?: return@LaunchedEffect
+                    // Only persisted events for the active panel may choose a destination.
+                    val panel = panelRepo.getActivePanel()
+                    val event = panel?.let { dutyDao.event(it.id, eventId) }
+                    if (event != null && startIsDuty && !startIsDemo && !panel.isDemo) {
+                        navController.popBackStack<VigilRoute.DutyHome>(inclusive = false)
+                        navController.currentBackStackEntry?.savedStateHandle?.set("timeline", true)
+                        if (System.currentTimeMillis() - event.startMs in 0..24 * HOUR_MS) {
+                            navController.navigate(VigilRoute.NodeDetail(nodeUuid = event.nodeUuid,
+                                focusStartMs = event.startMs - 60_000L,
+                                focusEndMs = event.endMs ?: event.startMs + 60_000L))
+                        }
+                    }
+                    pendingEvent = null
+                }
                 NavHost(
                     navController = navController,
                     startDestination = initial,
@@ -97,6 +126,8 @@ class MainActivity : AppCompatActivity() {
                         val route = entry.toRoute<VigilRoute.DutyHome>()
                         DutyScreen(
                             demoMode = route.demoMode,
+                            openTimeline = entry.savedStateHandle.get<Boolean>("timeline") == true,
+                            onTimelineOpened = { entry.savedStateHandle.remove<Boolean>("timeline") },
                             onOpenDetail = { uuid, isDemo, demoScenario, focusStartMs, focusEndMs ->
                                 navController.navigate(
                                     VigilRoute.NodeDetail(

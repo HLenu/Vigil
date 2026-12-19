@@ -37,7 +37,7 @@
     <string name="onboard_alert_traffic">Projected traffic overage</string>
     <string name="onboard_alert_high_load">Sustained high CPU / memory</string>
     <string name="onboard_alert_dnd">Quiet hours 23:00–07:00</string>
-    <string name="onboard_alert_bg_warn">Background checks are subject to Android power saving (15–30 min delay). Full background alerts ship in v1.0.</string>
+    <string name="onboard_alert_bg_warn">Only the active panel is checked. Background checks run about every 15 minutes and may be delayed by power saving. Timing starts when downtime is first observed.</string>
     <string name="onboard_allow_notifications">Allow notifications</string>
     <string name="onboard_skip_enter">Open Duty Desk</string>
 
@@ -181,4 +181,11 @@
     <string name="timeline_ping">Task #%1$d · p95 %2$s ms · loss %3$s%%</string>
     <string name="timeline_incidents">Incident groups · %1$d</string>
     <string name="timeline_more">View all</string>
+    <string name="alert_enable">Enable local alerts</string>
+    <string name="alert_disable">Turn off alerts</string>
+    <string name="alert_save">Save rules</string>
+    <string name="alert_denied">Notifications are blocked. Tap to open system settings.</string>
+    <string name="alert_minutes">Offline duration in minutes</string>
+    <string name="alert_criteria">High load requires two checks at 90% CPU or 92% memory. Traffic alerts use the quota and projection from Traffic.</string>
+    <string name="alert_empty">Select at least one rule</string>
 </resources>

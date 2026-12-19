@@ -1,6 +1,8 @@
 package dev.vigil.komari.ui.screen.duty
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +47,7 @@ fun PanelSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = VigilMetrics.PagePadding)
                 .padding(bottom = 28.dp),
         ) {
@@ -100,6 +103,11 @@ fun PanelSheet(
                         )
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+            }
+
+            if (!state.isDemo && panel != null) {
+                AlertSettings(state.preferences, onEvent)
                 Spacer(Modifier.height(16.dp))
             }
 
