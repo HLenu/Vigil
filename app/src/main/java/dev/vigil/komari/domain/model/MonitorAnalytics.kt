@@ -118,11 +118,12 @@ object MonitorAnalytics {
         val totalDaysInCycle = ChronoUnit.DAYS.between(cycleStart, cycleEnd).toInt().coerceAtLeast(1)
         val daysElapsedInCycle = (ChronoUnit.DAYS.between(cycleStart, today).toInt() + 1)
             .coerceIn(1, totalDaysInCycle)
-        val remainingDays = (totalDaysInCycle - daysElapsedInCycle).coerceAtLeast(0)
 
         val sorted = loadRecords
             .mapNotNull { rec -> parseIsoInstant(rec.time)?.let { it to rec } }
+            .filter { it.first <= now }
             .sortedBy { it.first }
+            .distinctBy { it.first }
 
         val dailyUp = linkedMapOf<LocalDate, Long>()
         val dailyDown = linkedMapOf<LocalDate, Long>()
@@ -130,16 +131,17 @@ object MonitorAnalytics {
         var prevDown: Long? = null
         for ((instant, rec) in sorted) {
             val date = instant.atZone(zoneId).toLocalDate()
-            if (rec.netTotalUp > 0 || rec.netTotalDown > 0) {
+            if (rec.netTotalUp >= 0 && rec.netTotalDown >= 0) {
                 val upDelta = if (prevUp != null) {
                     if (rec.netTotalUp >= prevUp) rec.netTotalUp - prevUp else rec.netTotalUp
                 } else 0L
                 val downDelta = if (prevDown != null) {
                     if (rec.netTotalDown >= prevDown) rec.netTotalDown - prevDown else rec.netTotalDown
                 } else 0L
+                val hasPrevious = prevUp != null
                 prevUp = rec.netTotalUp
                 prevDown = rec.netTotalDown
-                if (upDelta > 0) dailyUp[date] = (dailyUp[date] ?: 0L) + upDelta
+                if (hasPrevious) dailyUp[date] = (dailyUp[date] ?: 0L) + upDelta
                 if (downDelta > 0) dailyDown[date] = (dailyDown[date] ?: 0L) + downDelta
             }
         }
@@ -163,43 +165,25 @@ object MonitorAnalytics {
 
         val monthTotalCounter = node.netTotalUp + node.netTotalDown
         val backendLimit = node.trafficLimit.coerceAtLeast(0L)
-        val effectiveLimit = if (backendLimit > 0L) backendLimit else localLimitOverrideBytes.coerceAtLeast(0L)
-        val isLocalLimit = backendLimit <= 0L && effectiveLimit > 0L
+        val effectiveLimit = localLimitOverrideBytes.takeIf { it > 0L } ?: backendLimit
+        val isLocalLimit = localLimitOverrideBytes > 0L
         val effectiveType = node.trafficLimitType.lowercase().takeIf {
             it in setOf("sum", "max", "min", "up", "down")
         } ?: "sum"
 
-        val usedForQuota = when (effectiveType) {
-            "sum" -> node.netTotalUp + node.netTotalDown
-            "max" -> maxOf(node.netTotalUp, node.netTotalDown)
-            "min" -> minOf(node.netTotalUp, node.netTotalDown)
-            "up" -> node.netTotalUp
-            "down" -> node.netTotalDown
-            else -> node.netTotalUp + node.netTotalDown
-        }
-
-        // Plan §4.2 ②: median + P25..P75 projection when >= 3 days exist; linear fallback otherwise.
-        val recentTotals = dailySeries.takeLast(14).map { it.totalBytes.toDouble() }.sorted()
-        val dailyAvg = (usedForQuota.toDouble() / daysElapsedInCycle).toLong().coerceAtLeast(0L)
-        val projectedMonthEnd: Long
-        val projectedLow: Long?
-        val projectedHigh: Long?
-        if (recentTotals.size >= 3) {
-            val median = percentile(recentTotals, 0.50)
-            val p25 = percentile(recentTotals, 0.25)
-            val p75 = percentile(recentTotals, 0.75)
-            projectedMonthEnd = (usedForQuota + remainingDays * median).toLong().coerceAtLeast(usedForQuota)
-            projectedLow = (usedForQuota + remainingDays * p25).toLong().coerceAtLeast(usedForQuota)
-            projectedHigh = (usedForQuota + remainingDays * p75).toLong().coerceAtLeast(usedForQuota)
-        } else {
-            projectedMonthEnd = (dailyAvg.toDouble() * totalDaysInCycle).toLong().coerceAtLeast(0L)
-            projectedLow = null
-            projectedHigh = null
-        }
+        val usedForQuota = Counters(node.netTotalUp, node.netTotalDown).measured(effectiveType)
+        val recentTotals = dailySeries
+            .filter { it.date >= today.minusDays(14) && it.date < today }
+            .map { Counters(it.uploadBytes, it.downloadBytes).measured(effectiveType) }
+        val projection = projectTraffic(usedForQuota, effectiveLimit, recentTotals, today, cycleEnd)
+        val dailyAvg = if (recentTotals.isEmpty()) 0L else recentTotals.average().toLong()
+        val projectedMonthEnd = projection?.endBytes ?: usedForQuota
+        val projectedLow = projection?.low
+        val projectedHigh = projection?.high
 
         val remaining = if (effectiveLimit > 0L) (effectiveLimit - usedForQuota).coerceAtLeast(0L) else null
         val usagePercent = if (effectiveLimit > 0L) (usedForQuota.toDouble() / effectiveLimit * 100.0) else null
-        val isProjectedOverQuota = effectiveLimit > 0L && projectedMonthEnd > effectiveLimit
+        val isProjectedOverQuota = projection?.exceedsOn != null
 
         return NodeTrafficSummary(
             uuid = node.uuid,
@@ -323,7 +307,7 @@ object MonitorAnalytics {
             ?: runCatching { OffsetDateTime.parse(trimmed).toInstant() }.getOrNull()
     }
 
-    private fun computeBillingWindow(today: LocalDate, resetDay: Int?): Pair<LocalDate, LocalDate> {
+    fun computeBillingWindow(today: LocalDate, resetDay: Int?): Pair<LocalDate, LocalDate> {
         if (resetDay == null) {
             val ym = YearMonth.from(today)
             return ym.atDay(1) to ym.plusMonths(1).atDay(1)

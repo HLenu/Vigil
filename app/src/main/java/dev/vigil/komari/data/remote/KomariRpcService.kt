@@ -112,10 +112,15 @@ class KomariRpcService(private val httpClient: HttpClient) {
         hours: Int,
         authType: AuthType = AuthType.PASSWORD,
         loadType: String? = null,
+        windowEndMs: Long? = null,
     ): LoadRecordsResponseDto {
         val params = buildJsonObject {
             put("uuid", uuid)
             put("type", "load")
+            if (windowEndMs != null) {
+                put("start", Instant.ofEpochMilli(windowEndMs - hours * 3_600_000L).toString())
+                put("end", Instant.ofEpochMilli(windowEndMs).toString())
+            }
             put("hours", hours)
             if (!loadType.isNullOrBlank()) put("load_type", loadType)
         }

@@ -1,5 +1,6 @@
 package dev.vigil.komari.data.local
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import dev.vigil.komari.data.local.dao.DutyDao
@@ -20,11 +21,18 @@ import dev.vigil.komari.data.local.entity.SilenceEntity
         PinnedNodeEntity::class,
         SilenceEntity::class,
         DerivedEventEntity::class,
+        HourlyLoad::class,
+        HourlyPing::class,
+        TrafficSetting::class,
+        ArchiveCursor::class,
+        SavedAlertState::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 abstract class VigilDatabase : RoomDatabase() {
+    abstract fun archiveDao(): ArchiveDao
     abstract fun panelDao(): PanelDao
     abstract fun monitorCacheDao(): MonitorCacheDao
     abstract fun dutyDao(): DutyDao

@@ -8,6 +8,7 @@ import dev.vigil.komari.data.remote.KomariAuthService
 import dev.vigil.komari.data.remote.KomariRpcService
 import dev.vigil.komari.data.remote.SessionCookieInterceptor
 import dev.vigil.komari.data.remote.SessionManager
+import dev.vigil.komari.data.repository.ArchiveRepository
 import dev.vigil.komari.data.repository.LocalDutyRepositoryImpl
 import dev.vigil.komari.data.repository.NodeRepositoryImpl
 import dev.vigil.komari.data.repository.PanelRepositoryImpl
@@ -17,6 +18,7 @@ import dev.vigil.komari.domain.repository.PanelRepository
 import dev.vigil.komari.ui.screen.detail.NodeDetailViewModel
 import dev.vigil.komari.ui.screen.duty.DutyViewModel
 import dev.vigil.komari.ui.screen.routes.RoutesViewModel
+import dev.vigil.komari.ui.screen.traffic.TrafficViewModel
 import dev.vigil.komari.ui.screen.onboarding.OnboardingViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -26,6 +28,7 @@ import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import org.koin.android.ext.koin.androidContext
+import org.koin.android.ext.koin.androidApplication
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
@@ -68,6 +71,8 @@ val appModule = module {
             "vigil_database",
         ).build()
     }
+    single { get<VigilDatabase>().archiveDao() }
+    single { ArchiveRepository(get(), get(), get()) }
     single { get<VigilDatabase>().panelDao() }
     single { get<VigilDatabase>().monitorCacheDao() }
     single { get<VigilDatabase>().dutyDao() }
@@ -78,7 +83,8 @@ val appModule = module {
 
     viewModel { OnboardingViewModel(get(), get()) }
     viewModel { RoutesViewModel(get()) }
-    viewModel { DutyViewModel(get(), get(), get(), get()) }
+    viewModel { TrafficViewModel(get(), get()) }
+    viewModel { DutyViewModel(get(), get(), get(), get(), get(), androidApplication()) }
     viewModel { params ->
         NodeDetailViewModel(
             nodeUuid = params.get(0),

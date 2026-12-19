@@ -31,13 +31,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vigil.komari.R
 import dev.vigil.komari.core.format.Formatters
 import dev.vigil.komari.domain.model.DutyHomeMode
 import dev.vigil.komari.ui.components.HairlineDivider
 import dev.vigil.komari.ui.components.QuietBanner
-import dev.vigil.komari.ui.screen.placeholder.TrafficPlaceholderPane
+import dev.vigil.komari.ui.screen.traffic.TrafficPane
 import dev.vigil.komari.ui.screen.routes.RoutesPane
 import dev.vigil.komari.ui.screen.routes.RoutesRequest
 import dev.vigil.komari.ui.theme.VigilMetrics
@@ -58,6 +60,8 @@ fun DutyScreen(
     val colors = VigilThemeTokens.colors
     val context = LocalContext.current
     val terminalProtoMsg = stringResource(R.string.duty_terminal_prototype_msg)
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.syncArchive() }
 
     LaunchedEffect(demoMode) {
         viewModel.init(demoMode)
@@ -156,18 +160,18 @@ fun DutyScreen(
         }
 
         Box(modifier = Modifier.weight(1f)) {
+            val now by produceState(System.currentTimeMillis(), state.isDemo) {
+                if (!state.isDemo) {
+                    while (true) {
+                        value = System.currentTimeMillis()
+                        delay(15_000L)
+                    }
+                }
+            }
+            val stale = !state.isDemo && (state.fromCache ||
+                (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
             when (state.activeTab) {
                 DutyTab.DUTY -> {
-                    val now by produceState(System.currentTimeMillis(), state.isDemo) {
-                        if (!state.isDemo) {
-                            while (true) {
-                                value = System.currentTimeMillis()
-                                delay(15_000L)
-                            }
-                        }
-                    }
-                    val stale = !state.isDemo && (state.fromCache ||
-                        (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
                     val snapshot = if (stale) state.copy(fromCache = true) else state
                     Column(Modifier.fillMaxSize()) {
                         if (stale && state.lastUpdatedMs > 0L) {
@@ -214,7 +218,13 @@ fun DutyScreen(
                         onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
                     )
                 }
-                DutyTab.TRAFFIC -> TrafficPlaceholderPane()
+                DutyTab.TRAFFIC -> state.panel?.let { panel ->
+                    TrafficPane(
+                        panel, state.nodes, stale,
+                        onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                        onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                    )
+                }
             }
         }
 

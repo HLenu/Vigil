@@ -58,7 +58,7 @@
     <string name="duty_action_unpin">取消置顶</string>
     <string name="duty_silenced_tag">维护中</string>
     <string name="duty_offline_banner">显示上次记录（%1$s）</string>
-    <string name="duty_archive_banner">历史归档提示：当前面板仅保留 %1$dh 记录，本机归档引擎将在首发版自动接续更早历史。</string>
+    <string name="duty_archive_banner">面板保留 %1$d 小时负载记录。本机按小时归档，最多保留 90 天，斜纹表示缺测。</string>
     <string name="duty_got_it">知道了</string>
     <string name="duty_search_hint">搜索节点名称或分组</string>
     <string name="duty_expand">展开</string>
@@ -104,9 +104,6 @@
     <string name="sheet_exit_demo">退出演示，连接真实面板</string>
     <string name="sheet_capabilities">探测能力</string>
 
-    <!-- Placeholder Tabs -->
-    <string name="placeholder_traffic_title">月底流量预测（首发版开放）</string>
-    <string name="placeholder_traffic_desc">将基于本机滚动归档与近期 14 天中位数 / P25–P75 区间计算月底用量与预计耗尽日期。</string>
 
     <string name="routes_metrics">p50 %1$s ms · p95 %2$s ms · 丢包 %3$s%%</string>
     <string name="routes_loading">正在读取线路 %1$d / %2$d</string>
@@ -135,4 +132,37 @@
     <string name="duty_maintenance">%1$d 台异常已静默</string>
     <string name="routes_sampled">面板仅返回部分样本，统计值仅代表所示样本。</string>
     <string name="detail_history_unavailable">无法读取该时段的历史记录，暂无可用缓存。</string>
+    <string name="traffic_risk">%1$d 台已超额或预计超额</string>
+    <string name="traffic_no_risk">暂未发现超额</string>
+    <string name="traffic_unknown">尚无可用预测</string>
+    <string name="traffic_coverage">已预测 %1$d / %2$d 台 · 按预计占比排序</string>
+    <string name="traffic_sync">正在同步小时归档…</string>
+    <string name="traffic_partial">%1$d 台同步不完整，已保留本机记录。</string>
+    <string name="traffic_failed">无法读写本机归档，请刷新重试。</string>
+    <string name="traffic_current">已用 %1$s / %2$s · %3$s</string>
+    <string name="traffic_unlimited">已用 %1$s · 未设额度</string>
+    <string name="traffic_projection">预计期末 %1$s · 区间 %2$s – %3$s</string>
+    <string name="traffic_date">预计 %1$s 超额</string>
+    <string name="traffic_range">按近期日用量估算，超额日期约为 %1$s – %2$s</string>
+    <string name="traffic_over">当前已超额</string>
+    <string name="traffic_less">历史不足，还需 %1$d 个完整日</string>
+    <string name="traffic_gap">昨日记录不完整，暂停预测</string>
+    <string name="traffic_missing">本周期归档有缺口，无法计算已用量</string>
+    <string name="traffic_local">本机设置</string>
+    <string name="traffic_edit">调整额度与重置日</string>
+    <string name="traffic_limit">本机额度（GiB）</string>
+    <string name="traffic_reset">每月重置日（1–31）</string>
+    <string name="traffic_custom">留空沿用面板额度及标签重置日，默认每月 1 日。仅保存在本机。</string>
+    <string name="traffic_use_local">用本机差分计算周期用量</string>
+    <string name="traffic_local_help">需要从重置日起连续归档。未勾选时，假设计数器随计费周期清零。</string>
+    <string name="traffic_calendar">周期 %1$s – %2$s · %3$s</string>
+    <string name="traffic_counter">面板计数器</string>
+    <string name="traffic_delta">本机差分</string>
+    <string name="traffic_save">保存</string>
+    <string name="traffic_cancel">取消</string>
+    <string name="traffic_daily">近 14 天 · 日中位数 %1$s · 有效 %2$d 天</string>
+    <string name="traffic_legend">实柱为每日用量，斜纹为缺测。预测依据近 14 天内完整日的中位数及 P25–P75。默认假设面板计数器在重置日清零。</string>
+    <string name="traffic_stale">快照已过期，暂停预测。</string>
+    <string name="traffic_today">今日双向 %1$s · %2$d 台有记录</string>
+    <string name="traffic_daily_missing">暂无完整的每日记录</string>
 </resources>

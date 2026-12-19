@@ -1,5 +1,8 @@
 package dev.vigil.komari.ui.screen.duty
 
+import android.app.Application
+import dev.vigil.komari.data.repository.ArchiveRepository
+import dev.vigil.komari.data.work.ArchiveWorker
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewModelScope
@@ -28,12 +31,15 @@ class DutyViewModel(
     private val nodeRepository: NodeRepository,
     private val dutyRepository: LocalDutyRepository,
     private val prefsRepository: UserPreferencesRepository,
+    private val archive: ArchiveRepository,
+    private val context: Application,
 ) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
     DutyContract.State()
 ) {
 
     private val observedHealth = ObservedHealth()
     private var initialized = false
+    private var archiveJob: Job? = null
     private var liveJob: Job? = null
     private var metaJob: Job? = null
     private var previousOnlineByUuid: Map<String, Boolean> = emptyMap()
@@ -235,6 +241,9 @@ class DutyViewModel(
             )
             setState { copy(isLoading = false) }
 
+            ArchiveWorker.schedule(context, active.id)
+            if (!refreshed.fromCache) syncArchive()
+
             // 4. Live WS stream with graceful error handling
             liveJob?.cancel()
             liveJob = launch {
@@ -248,6 +257,13 @@ class DutyViewModel(
                     }
             }
         }
+    }
+
+    fun syncArchive() {
+        val panel = currentState.panel ?: return
+        if (panel.isDemo || archiveJob?.isActive == true || currentState.nodes.isEmpty()) return
+        val ids = currentState.nodes.map { it.uuid }
+        archiveJob = viewModelScope.launch { archive.sync(panel, ids) }
     }
 
     private fun refreshNow() {
@@ -404,6 +420,8 @@ class DutyViewModel(
             sendEffect(DutyContract.Effect.NavigateOnboarding)
             return
         }
+        archiveJob?.cancel()
+        currentState.panel?.let { ArchiveWorker.cancel(context, it.id) }
         viewModelScope.launch {
             panelRepository.disconnectActivePanel()
             sendEffect(DutyContract.Effect.NavigateOnboarding)

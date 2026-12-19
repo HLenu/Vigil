@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import dev.vigil.komari.data.local.entity.DerivedEventEntity
 import dev.vigil.komari.data.local.entity.NodeHistoryCacheEntity
 import dev.vigil.komari.data.local.entity.NodeSnapshotCacheEntity
@@ -27,8 +28,15 @@ interface PanelDao {
     @Query("SELECT * FROM panels WHERE base_url = :baseUrl LIMIT 1")
     suspend fun getByBaseUrl(baseUrl: String): PanelEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(panel: PanelEntity): Long
+    @Upsert
+    suspend fun savePanel(panel: PanelEntity): Long
+
+    @Transaction
+    suspend fun upsert(panel: PanelEntity): Long {
+        deactivateAll()
+        val inserted = savePanel(panel)
+        return if (panel.id == 0L) inserted else panel.id
+    }
 
     @Query("UPDATE panels SET is_active = 0")
     suspend fun deactivateAll()
@@ -49,7 +57,27 @@ interface PanelDao {
     suspend fun clearCredential(id: Long)
 
     @Query("DELETE FROM panels WHERE id = :id")
-    suspend fun deleteById(id: Long)
+    suspend fun deletePanel(id: Long)
+    @Query("DELETE FROM node_snapshot_cache WHERE panel_id = :id")
+    suspend fun deleteSnapshot(id: Long)
+    @Query("DELETE FROM node_history_cache WHERE panel_id = :id")
+    suspend fun deleteHistory(id: Long)
+    @Query("DELETE FROM pinned_nodes WHERE panel_id = :id")
+    suspend fun deletePins(id: Long)
+    @Query("DELETE FROM silence_windows WHERE panel_id = :id")
+    suspend fun deleteSilences(id: Long)
+    @Query("DELETE FROM derived_events WHERE panel_id = :id")
+    suspend fun deleteEvents(id: Long)
+
+    @Transaction
+    suspend fun deleteById(id: Long) {
+        deleteSnapshot(id)
+        deleteHistory(id)
+        deletePins(id)
+        deleteSilences(id)
+        deleteEvents(id)
+        deletePanel(id)
+    }
 }
 
 @Dao

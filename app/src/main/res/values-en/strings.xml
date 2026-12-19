@@ -58,7 +58,7 @@
     <string name="duty_action_unpin">Unpin</string>
     <string name="duty_silenced_tag">Silenced</string>
     <string name="duty_offline_banner">Last known data (%1$s)</string>
-    <string name="duty_archive_banner">Retention note: panel retains %1$dh of records. Local rolling archive arrives in v1.0.</string>
+    <string name="duty_archive_banner">The panel keeps %1$d hours of load history. Local hourly data lasts up to 90 days. Hatching marks gaps.</string>
     <string name="duty_got_it">Got it</string>
     <string name="duty_search_hint">Search node or group</string>
     <string name="duty_expand">Expand</string>
@@ -104,9 +104,6 @@
     <string name="sheet_exit_demo">Exit demo &amp; connect panel</string>
     <string name="sheet_capabilities">Capabilities</string>
 
-    <!-- Placeholder Tabs -->
-    <string name="placeholder_traffic_title">Traffic Forecast (v1.0)</string>
-    <string name="placeholder_traffic_desc">Uses local rolling archives with 14-day median and P25–P75 range projection to estimate exhaustion dates.</string>
 
     <string name="routes_metrics">p50 %1$s ms · p95 %2$s ms · loss %3$s%%</string>
     <string name="routes_loading">Loading routes %1$d / %2$d</string>
@@ -135,4 +132,37 @@
     <string name="duty_maintenance">%1$d alerts muted</string>
     <string name="routes_sampled">Partial sample from the panel. Metrics reflect only returned records.</string>
     <string name="detail_history_unavailable">History unavailable for this range. No cached records.</string>
+    <string name="traffic_risk">%1$d nodes over or projected over quota</string>
+    <string name="traffic_no_risk">No overruns found</string>
+    <string name="traffic_unknown">Forecast pending</string>
+    <string name="traffic_coverage">Forecasts for %1$d of %2$d nodes · sorted by projected usage</string>
+    <string name="traffic_sync">Syncing hourly records…</string>
+    <string name="traffic_partial">Partial sync for %1$d nodes. Local records retained.</string>
+    <string name="traffic_failed">Could not access the archive. Refresh to retry.</string>
+    <string name="traffic_current">Used %1$s of %2$s · %3$s</string>
+    <string name="traffic_unlimited">Used %1$s · no quota</string>
+    <string name="traffic_projection">Cycle end %1$s · range %2$s – %3$s</string>
+    <string name="traffic_date">Projected overrun on %1$s</string>
+    <string name="traffic_range">Estimated overrun window %1$s – %2$s</string>
+    <string name="traffic_over">Already over quota</string>
+    <string name="traffic_less">Need %1$d more complete days</string>
+    <string name="traffic_gap">Yesterday is incomplete. Forecast paused.</string>
+    <string name="traffic_missing">Missing cycle records. Usage unavailable.</string>
+    <string name="traffic_local">Local settings</string>
+    <string name="traffic_edit">Edit quota and reset day</string>
+    <string name="traffic_limit">Local quota (GiB)</string>
+    <string name="traffic_reset">Reset day (1–31)</string>
+    <string name="traffic_custom">Leave blank to use panel quota and reset tag, defaulting to day 1. Changes stay on this device.</string>
+    <string name="traffic_use_local">Use local counter deltas for cycle usage</string>
+    <string name="traffic_local_help">Requires continuous history since reset. Otherwise counters are assumed to reset each cycle.</string>
+    <string name="traffic_calendar">Cycle %1$s – %2$s · %3$s</string>
+    <string name="traffic_counter">Panel counters</string>
+    <string name="traffic_delta">Local deltas</string>
+    <string name="traffic_save">Save</string>
+    <string name="traffic_cancel">Cancel</string>
+    <string name="traffic_daily">Last 14 days · daily median %1$s · %2$d complete days</string>
+    <string name="traffic_legend">Bars show daily usage. Hatching marks gaps. Forecasts use complete days in the last 14 days and the median with P25–P75. Panel counters are assumed to reset each cycle.</string>
+    <string name="traffic_stale">Snapshot is stale. Forecasts paused.</string>
+    <string name="traffic_today">Today up + down %1$s · %2$d nodes reporting</string>
+    <string name="traffic_daily_missing">No complete days yet</string>
 </resources>

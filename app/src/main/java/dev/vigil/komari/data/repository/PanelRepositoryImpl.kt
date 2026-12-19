@@ -113,7 +113,6 @@ class PanelRepositoryImpl(
                     terminalNeeds2fa = finalCaps.terminalNeeds2fa,
                     probedAtMs = finalCaps.probedAtMs,
                 )
-                panelDao.deactivateAll()
                 val newId = panelDao.upsert(entity)
                 sessionManager.setSession(newId, cleanUrl, res.sessionToken, AuthType.PASSWORD)
                 lastVerifiedPanelId = newId
@@ -173,7 +172,6 @@ class PanelRepositoryImpl(
             terminalNeeds2fa = false,
             probedAtMs = finalCaps.probedAtMs,
         )
-        panelDao.deactivateAll()
         val newId = panelDao.upsert(entity)
         sessionManager.setSession(newId, cleanUrl, trimmedKey, AuthType.API_KEY)
         lastVerifiedPanelId = newId
@@ -219,7 +217,6 @@ class PanelRepositoryImpl(
             terminalNeeds2fa = false,
             probedAtMs = finalCaps.probedAtMs,
         )
-        panelDao.deactivateAll()
         val newId = panelDao.upsert(entity)
         sessionManager.setSession(newId, cleanUrl, "", AuthType.GUEST)
         lastVerifiedPanelId = newId
