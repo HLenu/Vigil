@@ -61,7 +61,7 @@ class TrafficViewModel(
     fun refresh(panel: PanelInstance, nodes: List<Node>) {
         if (panel.isDemo) return
         observe(panel, nodes)
-        viewModelScope.launch { archive.sync(panel, nodes.map { it.uuid }, force = true) }
+        viewModelScope.launch { archive.sync(panel, nodes, force = true) }
     }
 
     fun save(panel: PanelInstance, uuid: String, policy: TrafficPolicy) {

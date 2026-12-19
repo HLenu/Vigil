@@ -60,7 +60,8 @@ class EventDerivationTest {
         )
         val events = EventDerivation.deriveFromHistory(1L, node, loads, pings, now, english = true)
         val types = events.map { it.type }.toSet()
-        assertTrue(EventType.OFFLINE in types)
+        assertTrue(EventType.GAP in types)
+        assertTrue(EventType.OFFLINE !in types)
         assertTrue(EventType.HIGH_CPU in types)
         assertTrue(EventType.PACKET_LOSS in types)
     }

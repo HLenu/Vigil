@@ -66,8 +66,12 @@ data class NodeStatusDto(
     val uptime: Long = 0,
     val ping: Map<String, PingDetailDto>? = null,
     val online: Boolean = false,
+    val time: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
-)
+) {
+    val lastReport get() = time.ifBlank { updatedAt }
+    val tcp get() = (connections - connectionsUdp).coerceAtLeast(0)
+}
 
 @Serializable
 data class PingDetailDto(

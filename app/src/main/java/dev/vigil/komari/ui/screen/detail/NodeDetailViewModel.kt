@@ -13,6 +13,7 @@ import dev.vigil.komari.domain.model.PingHistory
 import dev.vigil.komari.domain.model.PingRecord
 import dev.vigil.komari.domain.model.PingTask
 import dev.vigil.komari.domain.model.summaries
+import dev.vigil.komari.domain.model.focusIndex
 import dev.vigil.komari.domain.repository.LocalDutyRepository
 import dev.vigil.komari.domain.repository.NodeRepository
 import dev.vigil.komari.domain.repository.PanelRepository
@@ -68,7 +69,7 @@ class NodeDetailViewModel(
                     copy(
                         selectedEventId = event.event.id,
                         highlightRangeMs = event.event.startMs..end,
-                        scrubIndex = null,
+                        scrubIndex = focusIndex(series.timestampsMs, event.event.startMs..end),
                     )
                 }
             }
@@ -99,11 +100,13 @@ class NodeDetailViewModel(
                 val events = node?.let {
                     EventDerivation.deriveFromHistory(panel.id, it, loadRecs, pingRecs, now, english)
                 }.orEmpty()
+                val demoSeries = buildAlignedSeriesWithGaps(loadRecs)
                 setState {
                     copy(
                         panel = panel,
                         node = node,
-                        series = buildAlignedSeriesWithGaps(loadRecs),
+                        series = demoSeries,
+                        scrubIndex = focusIndex(demoSeries.timestampsMs, highlightRangeMs),
                         routes = PingHistory(tasks, pingRecs).summaries(now, if (range == DetailTimeRange.LIVE) 6 else range.hours),
                         events = events,
                         isLoading = false,
@@ -182,6 +185,7 @@ class NodeDetailViewModel(
             setState {
                 copy(
                     series = aligned,
+                    scrubIndex = focusIndex(aligned.timestampsMs, highlightRangeMs),
                     routes = routes,
                     events = derived,
                     isLoading = false,
@@ -247,6 +251,7 @@ class NodeDetailViewModel(
         val netOut = ArrayList<Double?>(parsed.size + 8)
         val tcp = ArrayList<Double?>(parsed.size + 8)
         val udp = ArrayList<Double?>(parsed.size + 8)
+        val processes = ArrayList<Int?>(parsed.size + 8)
 
         parsed.forEachIndexed { idx, (timeMs, rec) ->
             if (idx > 0 && timeMs - parsed[idx - 1].first >= gapThreshold) {
@@ -259,6 +264,7 @@ class NodeDetailViewModel(
                 netOut += null
                 tcp += null
                 udp += null
+                processes += null
             }
             ts += timeMs
             cpu += rec.cpu
@@ -266,10 +272,11 @@ class NodeDetailViewModel(
             disk += rec.diskPercent
             netIn += rec.netIn.toDouble()
             netOut += rec.netOut.toDouble()
-            tcp += rec.connections.toDouble()
+            tcp += (rec.connections - rec.connectionsUdp).coerceAtLeast(0).toDouble()
+            processes += rec.process
             udp += rec.connectionsUdp.toDouble()
         }
 
-        return AlignedSeries(ts, cpu, mem, disk, netIn, netOut, tcp, udp)
+        return AlignedSeries(ts, cpu, mem, disk, netIn, netOut, tcp, udp, processes)
     }
 }

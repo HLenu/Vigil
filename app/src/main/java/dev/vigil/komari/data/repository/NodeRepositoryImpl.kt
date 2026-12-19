@@ -7,6 +7,7 @@ import dev.vigil.komari.data.local.entity.NodeHistoryCacheEntity
 import dev.vigil.komari.data.local.entity.NodeSnapshotCacheEntity
 import dev.vigil.komari.data.remote.KomariRpcService
 import dev.vigil.komari.data.remote.RpcException
+import dev.vigil.komari.data.remote.dto.LoadRecordDto
 import dev.vigil.komari.data.remote.dto.ManagedClientSummaryDto
 import dev.vigil.komari.data.remote.dto.NodeInfoDto
 import dev.vigil.komari.data.remote.dto.NodeStatusDto
@@ -59,7 +60,7 @@ class NodeRepositoryImpl(
                 .map { it.toDomain() }
         }.getOrElse { emptyList() }
         synchronized(cacheLock) {
-            lastNodesByPanel[panelId] = decoded.associateBy { it.uuid }
+            lastNodesByPanel.putIfAbsent(panelId, decoded.associateBy { it.uuid })
         }
         NodeSnapshotResult(decoded, cached.updatedAtMs, fromCache = true)
     }
@@ -153,9 +154,9 @@ class NodeRepositoryImpl(
                                 load5 = status.load5,
                                 load15 = status.load15,
                                 process = status.process,
-                                connectionsTcp = status.connections,
+                                connectionsTcp = status.tcp,
                                 connectionsUdp = status.connectionsUdp,
-                                updatedAt = status.updatedAt.ifBlank { existing.updatedAt },
+                                updatedAt = status.lastReport.ifBlank { existing.updatedAt },
                                 latestPings = mapPings(status.ping, existing.latestPings),
                             )
                         }
@@ -225,30 +226,9 @@ class NodeRepositoryImpl(
                 loadDef.await() to pingDef.await()
             }
             val rawLoads = loadDto.records[nodeUuid]
-                ?: loadDto.records.values.firstOrNull()
                 ?: emptyList()
-            val loadRecords = rawLoads.map { dto ->
-                val ramPct = if (dto.ramTotal > 0L) dto.ram.toDouble() / dto.ramTotal * 100.0 else 0.0
-                val diskPct = if (dto.diskTotal > 0L) dto.disk.toDouble() / dto.diskTotal * 100.0 else 0.0
-                val swapPct = if (dto.swapTotal > 0L) dto.swap.toDouble() / dto.swapTotal * 100.0 else 0.0
-                LoadRecord(
-                    time = dto.time,
-                    cpu = dto.cpu,
-                    ramPercent = ramPct.coerceIn(0.0, 100.0),
-                    diskPercent = diskPct.coerceIn(0.0, 100.0),
-                    netIn = dto.netIn,
-                    netOut = dto.netOut,
-                    load = dto.load,
-                    process = dto.process,
-                    connections = dto.connections,
-                    connectionsUdp = dto.connectionsUdp,
-                    netTotalUp = dto.netTotalUp,
-                    netTotalDown = dto.netTotalDown,
-                    swapPercent = swapPct.coerceIn(0.0, 100.0),
-                    gpu = dto.gpu,
-                    temp = dto.temp,
-                )
-            }
+            val loadRecords = rawLoads.filter { it.client.isBlank() || it.client == nodeUuid }
+                .map { it.toReading() }
             val (pingTasks, pingRecords) = pingDto.toHistory(nodeUuid)
 
             val now = System.currentTimeMillis()
@@ -301,7 +281,7 @@ class NodeRepositoryImpl(
                         netOut = item.network.up,
                         load = item.load.load1,
                         process = item.process,
-                        connections = item.connections.tcp,
+                        connections = item.connections.tcp + item.connections.udp,
                         connectionsUdp = item.connections.udp,
                         netTotalUp = item.network.totalUp,
                         netTotalDown = item.network.totalDown,
@@ -352,7 +332,7 @@ class NodeRepositoryImpl(
             load5 = status?.load5 ?: 0.0,
             load15 = status?.load15 ?: 0.0,
             process = status?.process ?: 0,
-            connectionsTcp = status?.connections ?: 0,
+            connectionsTcp = status?.tcp ?: 0,
             connectionsUdp = status?.connectionsUdp ?: 0,
             kernelVersion = info.kernelVersion,
             virtualization = info.virtualization,
@@ -366,7 +346,7 @@ class NodeRepositoryImpl(
             ipv6 = admin?.ipv6 ?: fallback?.ipv6.orEmpty(),
             agentVersion = admin?.version ?: fallback?.agentVersion.orEmpty(),
             publicRemark = admin?.publicRemark ?: fallback?.publicRemark.orEmpty(),
-            updatedAt = status?.updatedAt?.ifBlank { info.updatedAt } ?: info.updatedAt,
+            updatedAt = status?.lastReport?.ifBlank { info.updatedAt } ?: info.updatedAt,
             billingCycle = info.billingCycle,
             price = info.price,
             currency = info.currency,
@@ -575,4 +555,28 @@ internal fun PingRecordsResponseDto.toHistory(nodeUuid: String): PingHistory {
             )
         }
     return PingHistory(pingTasks, pingRecords)
+}
+
+internal fun LoadRecordDto.toReading(): LoadRecord {
+    val dto = this
+    val ramPct = if (dto.ramTotal > 0L) dto.ram.toDouble() / dto.ramTotal * 100.0 else 0.0
+    val diskPct = if (dto.diskTotal > 0L) dto.disk.toDouble() / dto.diskTotal * 100.0 else 0.0
+    val swapPct = if (dto.swapTotal > 0L) dto.swap.toDouble() / dto.swapTotal * 100.0 else 0.0
+    return LoadRecord(
+        time = dto.time,
+        cpu = dto.cpu,
+        ramPercent = ramPct.coerceIn(0.0, 100.0),
+        diskPercent = diskPct.coerceIn(0.0, 100.0),
+        netIn = dto.netIn,
+        netOut = dto.netOut,
+        load = dto.load,
+        process = dto.process,
+        connections = dto.connections,
+        connectionsUdp = dto.connectionsUdp,
+        netTotalUp = dto.netTotalUp,
+        netTotalDown = dto.netTotalDown,
+        swapPercent = swapPct.coerceIn(0.0, 100.0),
+        gpu = dto.gpu,
+        temp = dto.temp,
+    )
 }

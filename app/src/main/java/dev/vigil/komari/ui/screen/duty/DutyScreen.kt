@@ -124,7 +124,7 @@ fun DutyScreen(
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (state.activeTab == DutyTab.DUTY && state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.isNotEmpty()) {
+            if (!state.showTimeline && state.activeTab == DutyTab.DUTY && state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.isNotEmpty()) {
                 Text(
                     text = "⌘ ${stringResource(R.string.duty_action_terminal)}",
                     style = VigilTextStyles.Caption,
@@ -171,7 +171,9 @@ fun DutyScreen(
             val stale = !state.isDemo && (state.fromCache ||
                 (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
             when (state.activeTab) {
-                DutyTab.DUTY -> {
+                DutyTab.DUTY -> if (state.showTimeline) {
+                    TimelinePane(state, viewModel::onEvent)
+                } else {
                     val snapshot = if (stale) state.copy(fromCache = true) else state
                     Column(Modifier.fillMaxSize()) {
                         if (stale && state.lastUpdatedMs > 0L) {

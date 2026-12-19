@@ -267,6 +267,10 @@ fun NodeDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                val range = state.highlightRangeMs
+                if (!state.isLoading && range != null && dev.vigil.komari.domain.model.focusIndex(s.timestampsMs, range) == null) {
+                    Text(stringResource(R.string.timeline_hint), color = colors.warn, style = VigilTextStyles.Caption)
+                }
                 Text(
                     text = stringResource(R.string.detail_scrub_hint),
                     style = VigilTextStyles.Caption,
@@ -277,7 +281,7 @@ fun NodeDetailScreen(
 
             // Synchronized time-axis charts
             item("chart-cpu") {
-                val value = scrub?.let { s.cpu.getOrNull(it) } ?: node?.cpuUsage
+                val value = if (scrub != null) s.cpu.getOrNull(scrub) else node?.cpuUsage
                 MetricChartRow(
                     label = "CPU",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -290,7 +294,7 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-mem") {
-                val value = scrub?.let { s.mem.getOrNull(it) } ?: node?.memPercent
+                val value = if (scrub != null) s.mem.getOrNull(scrub) else node?.memPercent
                 MetricChartRow(
                     label = if (english) "MEM" else "内存",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -303,7 +307,7 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-disk") {
-                val value = scrub?.let { s.disk.getOrNull(it) } ?: node?.diskPercent
+                val value = if (scrub != null) s.disk.getOrNull(scrub) else node?.diskPercent
                 MetricChartRow(
                     label = if (english) "DISK" else "磁盘",
                     valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
@@ -316,11 +320,12 @@ fun NodeDetailScreen(
                 )
             }
             item("chart-net") {
-                val inVal = scrub?.let { s.netIn.getOrNull(it)?.toLong() } ?: node?.netIn
-                val outVal = scrub?.let { s.netOut.getOrNull(it)?.toLong() } ?: node?.netOut
+                val inVal = if (scrub != null) s.netIn.getOrNull(scrub)?.toLong() else node?.netIn
+                val outVal = if (scrub != null) s.netOut.getOrNull(scrub)?.toLong() else node?.netOut
                 MetricChartRow(
                     label = if (english) "NET" else "网络",
-                    valueText = "↓${Formatters.speedCompact(inVal ?: 0L)} ↑${Formatters.speedCompact(outVal ?: 0L)}",
+                    valueText = if (inVal == null || outVal == null) stringResource(R.string.detail_no_data)
+                        else "↓${Formatters.speedCompact(inVal)} ↑${Formatters.speedCompact(outVal)}",
                     primaryValues = s.netIn,
                     secondaryValues = s.netOut,
                     timestampsMs = s.timestampsMs,
@@ -332,8 +337,8 @@ fun NodeDetailScreen(
             }
             if (node != null) {
                 item("conn-summary") {
-                    val tcpVal = scrub?.let { s.tcp.getOrNull(it)?.toInt() } ?: node.connectionsTcp
-                    val udpVal = scrub?.let { s.udp.getOrNull(it)?.toInt() } ?: node.connectionsUdp
+                    val tcpVal = if (scrub != null) s.tcp.getOrNull(scrub)?.toInt() else node.connectionsTcp
+                    val udpVal = if (scrub != null) s.udp.getOrNull(scrub)?.toInt() else node.connectionsUdp
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -346,7 +351,8 @@ fun NodeDetailScreen(
                             color = colors.inkMuted,
                         )
                         Text(
-                            text = "TCP $tcpVal / UDP $udpVal · PROC ${node.process}",
+                            text = if (tcpVal == null || udpVal == null) stringResource(R.string.detail_no_data)
+                                else "TCP $tcpVal / UDP $udpVal · PROC ${if (scrub != null) s.processes.getOrNull(scrub) ?: "—" else node.process}",
                             style = VigilTextStyles.MonoSmall,
                             color = colors.ink,
                         )

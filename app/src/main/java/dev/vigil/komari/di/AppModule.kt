@@ -72,14 +72,14 @@ val appModule = module {
         ).build()
     }
     single { get<VigilDatabase>().archiveDao() }
-    single { ArchiveRepository(get(), get(), get()) }
+    single { ArchiveRepository(get(), get(), get(), get()) }
     single { get<VigilDatabase>().panelDao() }
     single { get<VigilDatabase>().monitorCacheDao() }
     single { get<VigilDatabase>().dutyDao() }
 
     single<PanelRepository> { PanelRepositoryImpl(get(), get(), get(), get(), get()) }
     single<NodeRepository> { NodeRepositoryImpl(get(), get(), get(), get()) }
-    single<LocalDutyRepository> { LocalDutyRepositoryImpl(get()) }
+    single<LocalDutyRepository> { LocalDutyRepositoryImpl(get(), get()) }
 
     viewModel { OnboardingViewModel(get(), get()) }
     viewModel { RoutesViewModel(get()) }

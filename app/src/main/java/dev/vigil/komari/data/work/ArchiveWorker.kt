@@ -17,8 +17,8 @@ class ArchiveWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val panel = panels.getActivePanel() ?: return Result.success()
         if (panel.id != inputData.getLong(PANEL, -1) || panel.isDemo) return Result.success()
-        val ids = nodes.loadCachedNodes(panel.id).nodes.map { it.uuid }
-        return if (archive.sync(panel, ids) || runAttemptCount >= 2) Result.success() else Result.retry()
+        val snapshot = nodes.loadCachedNodes(panel.id).nodes
+        return if (archive.sync(panel, snapshot) || runAttemptCount >= 2) Result.success() else Result.retry()
     }
 
     companion object {

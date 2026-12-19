@@ -165,4 +165,20 @@
     <string name="traffic_stale">快照已过期，暂停预测。</string>
     <string name="traffic_today">今日双向 %1$s · %2$d 台有记录</string>
     <string name="traffic_daily_missing">暂无完整的每日记录</string>
+    <string name="timeline_all">全部事件</string>
+    <string name="timeline_title">异常时间线</string>
+    <string name="timeline_period">近 90 天 · 仅本机观测，空白时段未必正常</string>
+    <string name="timeline_empty">所选条件下暂无事件。</string>
+    <string name="timeline_nodes">全部节点</string>
+    <string name="timeline_types">全部类型</string>
+    <string name="timeline_close">返回值班</string>
+    <string name="timeline_missing">该节点已不在当前面板中</string>
+    <string name="timeline_hint">事件超出当前图表范围，未定位到历史样本。</string>
+    <string name="timeline_unmonitored">未监测</string>
+    <string name="timeline_hour">小时归档 · %1$s</string>
+    <string name="timeline_archive_missing">该小时没有本机记录。</string>
+    <string name="timeline_load">峰值 CPU %1$s · 内存 %2$s · 磁盘 %3$s</string>
+    <string name="timeline_ping">任务 #%1$d · p95 %2$s ms · 丢包 %3$s%%</string>
+    <string name="timeline_incidents">%1$d 组事件</string>
+    <string name="timeline_more">查看全部</string>
 </resources>

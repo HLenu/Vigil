@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import dev.vigil.komari.R
 import dev.vigil.komari.core.format.Formatters
 import dev.vigil.komari.domain.model.DutyHomeMode
+import dev.vigil.komari.domain.model.startOfToday
 import dev.vigil.komari.domain.model.EventSeverity
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.model.NodeAttentionItem
@@ -69,6 +70,8 @@ fun DutyMultiNodeView(
     val colors = VigilThemeTokens.colors
     val english = state.languageTag.startsWith("en")
     val hasIssues = state.attentionCount > 0
+    val midnight = startOfToday(System.currentTimeMillis())
+    val today = state.events.filter { it.startMs >= midnight }.take(3)
     val attentionUuids = remember(state.attentionItems) { state.attentionItems.map { it.node.uuid }.toSet() }
     val query = state.searchQuery.trim()
     val healthyNodes = remember(state.nodes, attentionUuids, query) {
@@ -251,11 +254,11 @@ fun DutyMultiNodeView(
         }
 
         // 5. Today events section
-        if (state.events.isNotEmpty()) {
-            item("events-header") {
-                SectionHeader(label = stringResource(R.string.duty_section_today))
-            }
-            items(state.events.take(4), key = { it.id }) { evt ->
+        item("events-header") {
+            SectionHeader(label = stringResource(R.string.duty_section_today)) { TimelineLink(onEvent) }
+        }
+        if (today.isNotEmpty()) {
+            items(today, key = { it.id }) { evt ->
                 val accent = when (evt.severity) {
                     EventSeverity.CRIT -> colors.crit
                     EventSeverity.WARN -> colors.warn

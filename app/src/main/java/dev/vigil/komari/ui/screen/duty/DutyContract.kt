@@ -43,6 +43,7 @@ object DutyContract {
         val lastUpdatedMs: Long = 0L,
         val errorMessage: String? = null,
         val showArchiveBanner: Boolean = false,
+        val showTimeline: Boolean = false,
         val showPanelSheet: Boolean = false,
         val themeMode: ThemeMode = ThemeMode.SYSTEM,
         val languageTag: String = "zh",
@@ -73,6 +74,7 @@ object DutyContract {
         data class ClearSilence(val nodeUuid: String) : Event
         data class OpenNode(val nodeUuid: String, val focusStartMs: Long = 0L, val focusEndMs: Long = 0L) : Event
         data object DismissArchiveBanner : Event
+        data class SetTimeline(val visible: Boolean) : Event
         data class SetPanelSheetVisible(val visible: Boolean) : Event
         data class SetThemeMode(val mode: ThemeMode) : Event
         data class SetLanguage(val tag: String) : Event

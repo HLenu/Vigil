@@ -2,6 +2,8 @@ package dev.vigil.komari.data.repository
 
 import androidx.room.withTransaction
 import dev.vigil.komari.data.local.*
+import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
+import kotlinx.coroutines.flow.first
 import dev.vigil.komari.data.remote.KomariRpcService
 import dev.vigil.komari.data.remote.dto.LoadRecordDto
 import dev.vigil.komari.domain.model.*
@@ -82,25 +84,37 @@ internal fun syncSlices(cursor: Long, now: Long, preserveHours: Int): List<Archi
     }
 }
 
+internal fun lossEvents(rows: List<HourlyPing>, node: Node, end: Long, english: Boolean): List<DerivedEvent> =
+    rows.filter { it.hour + HOUR_MS <= end && it.samples >= 2 && it.loss >= 5.0 && !it.sampled }.map {
+        val label = if (english) "Packet loss" else "丢包"
+        val percent = String.format(java.util.Locale.US, "%.1f", it.loss)
+        DerivedEvent(
+            "${it.panelId}:${it.uuid}:loss:${it.taskId}:${it.hour}", it.panelId, it.uuid, node.name,
+            EventType.PACKET_LOSS, EventSeverity.CRIT, "#${it.taskId} $label $percent%",
+            if (english) "${it.samples} samples" else "${it.samples} 次采样", it.hour, it.hour + HOUR_MS,
+        )
+    }
+
 class ArchiveRepository(
     private val db: VigilDatabase,
     private val panels: PanelRepository,
     private val rpc: KomariRpcService,
+    private val prefs: UserPreferencesRepository,
 ) {
     private val lock = Mutex()
     private val dao get() = db.archiveDao()
     private val mutableStatus = MutableStateFlow(SyncStatus())
     val status = mutableStatus.asStateFlow()
 
-    suspend fun sync(panel: PanelInstance, ids: List<String>, force: Boolean = false): Boolean {
-        if (panel.isDemo || ids.isEmpty()) return true
+    suspend fun sync(panel: PanelInstance, nodes: List<Node>, force: Boolean = false): Boolean {
+        if (panel.isDemo || nodes.isEmpty()) return true
         return lock.withLock {
             val now = System.currentTimeMillis()
             val current = status.value
             if (!force && current.panelId == panel.id && current.failures == 0 &&
                 now - current.finishedAt in 0L until 15 * 60_000L) return@withLock true
             mutableStatus.value = SyncStatus(panel.id, running = true)
-            var failures = ids.size
+            var failures = nodes.size
             try {
                 val token = panels.ensureSession(panel) ?: return@withLock false
                 val cutoff = now - ARCHIVE_DAYS * 24 * HOUR_MS
@@ -112,12 +126,14 @@ class ArchiveRepository(
                 }
                 val cursors = dao.cursors(panel.id).associateBy { it.uuid }
                 val permits = Semaphore(3)
+                val english = prefs.preferencesFlow.first().languageTag.startsWith("en")
                 failures = coroutineScope {
-                    ids.distinct().map { id ->
+                    nodes.distinctBy { it.uuid }.map { node ->
+                        val id = node.uuid
                         async(Dispatchers.IO) {
                             permits.withPermit {
                                 val cursor = cursors[id] ?: ArchiveCursor(panel.id, id, 0, 0)
-                                syncNode(panel, token, cursor, now)
+                                syncNode(panel, token, cursor, now, node, english)
                             }
                         }
                     }.awaitAll().count { !it }
@@ -133,7 +149,20 @@ class ArchiveRepository(
         }
     }
 
-    private suspend fun syncNode(panel: PanelInstance, token: String, initial: ArchiveCursor, now: Long): Boolean {
+    private suspend fun saveEvents(events: List<DerivedEvent>) {
+        if (events.isEmpty()) return
+        val first = events.first()
+        val windows = db.dutyDao().windows(first.panelId, first.nodeUuid,
+            events.minOf { it.startMs }, events.maxOf { it.startMs } + 1)
+        db.dutyDao().upsertEvents(events.map { event ->
+            val maintenance = windows.any { event.startMs in it.startMs until (it.endMs ?: it.startMs) }
+            (if (maintenance) event.copy(severity = EventSeverity.MAINTENANCE) else event).toEntity()
+        })
+    }
+
+    private suspend fun syncNode(
+        panel: PanelInstance, token: String, initial: ArchiveCursor, now: Long, node: Node, english: Boolean,
+    ): Boolean {
         var cursor = initial
         val id = initial.uuid
         var success = true
@@ -150,14 +179,24 @@ class ArchiveRepository(
                         cursor = cursor.copy(pingEnd = slice.end)
                         db.withTransaction {
                             dao.putPings(rows)
+                            saveEvents(lossEvents(rows, node, slice.end, english))
                             dao.putCursor(cursor)
                         }
                     } else {
                         val data = rpc.getLoadRecords(panel.baseUrl, token, id, slice.hours, panel.authType, windowEndMs = slice.end)
-                        val rows = loadBuckets(panel.id, id, data.records[id].orEmpty(), slice.start, slice.end)
+                        val records = data.records[id].orEmpty().filter { it.client.isBlank() || it.client == id }
+                        val rows = loadBuckets(panel.id, id, records, slice.start, slice.end)
+                        val readings = records.filter {
+                            val at = MonitorAnalytics.parseIsoInstant(it.time)?.toEpochMilli()
+                            at != null && at in slice.start until slice.end
+                        }.map { it.toReading() }
+                        val events = EventDerivation.deriveFromHistory(
+                            panel.id, node, readings, emptyList(), slice.end, english,
+                        ).filter { it.type != EventType.EXPIRING_SOON || slice.end == now }
                         cursor = cursor.copy(loadEnd = slice.end)
                         db.withTransaction {
                             dao.putLoads(rows)
+                            saveEvents(events)
                             dao.putCursor(cursor)
                         }
                     }

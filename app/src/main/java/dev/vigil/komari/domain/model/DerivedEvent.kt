@@ -19,6 +19,7 @@ enum class EventType {
     TRAFFIC_WARN,
     EXPIRING_SOON,
     SILENCED,
+    GAP,
 }
 
 data class DerivedEvent(

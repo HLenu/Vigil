@@ -14,6 +14,7 @@ import dev.vigil.komari.domain.model.DutyHomeMode
 import dev.vigil.komari.domain.model.EventDerivation
 import dev.vigil.komari.domain.model.EventSeverity
 import dev.vigil.komari.domain.model.Node
+import dev.vigil.komari.domain.model.withMaintenance
 import dev.vigil.komari.domain.repository.LocalDutyRepository
 import dev.vigil.komari.domain.repository.NodeRepository
 import dev.vigil.komari.domain.repository.PanelRepository
@@ -61,7 +62,8 @@ class DutyViewModel(
 
     override fun onEvent(event: DutyContract.Event) {
         when (event) {
-            is DutyContract.Event.TabSelected -> setState { copy(activeTab = event.tab) }
+            is DutyContract.Event.TabSelected -> setState { copy(activeTab = event.tab, showTimeline = false) }
+            is DutyContract.Event.SetTimeline -> setState { copy(showTimeline = event.visible) }
             DutyContract.Event.Refresh -> refreshNow()
             is DutyContract.Event.SearchChanged -> setState { copy(searchQuery = event.query) }
             is DutyContract.Event.ToggleGroup -> {
@@ -98,7 +100,7 @@ class DutyViewModel(
                 }
             }
             is DutyContract.Event.SwitchDemoScenario -> {
-                setState { copy(demoScenario = event.scenario, showPanelSheet = false, isDemo = true) }
+                setState { copy(demoScenario = event.scenario, showPanelSheet = false, showTimeline = false, isDemo = true) }
                 loadDemoScenario(event.scenario)
             }
             DutyContract.Event.DisconnectPanel -> disconnect()
@@ -262,8 +264,8 @@ class DutyViewModel(
     fun syncArchive() {
         val panel = currentState.panel ?: return
         if (panel.isDemo || archiveJob?.isActive == true || currentState.nodes.isEmpty()) return
-        val ids = currentState.nodes.map { it.uuid }
-        archiveJob = viewModelScope.launch { archive.sync(panel, ids) }
+        val snapshot = currentState.nodes
+        archiveJob = viewModelScope.launch { archive.sync(panel, snapshot) }
     }
 
     private fun refreshNow() {
@@ -313,7 +315,9 @@ class DutyViewModel(
                 english = english,
             )
             if (newEvents.isNotEmpty()) {
-                viewModelScope.launch { dutyRepository.recordEvents(newEvents) }
+                val silences = currentState.silences
+                val annotated = newEvents.map { it.withMaintenance(silences[it.nodeUuid] ?: 0L) }
+                viewModelScope.launch { dutyRepository.recordEvents(annotated) }
             }
         }
 

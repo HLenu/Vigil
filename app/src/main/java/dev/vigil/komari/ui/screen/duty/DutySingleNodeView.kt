@@ -221,7 +221,7 @@ fun DutySingleNodeView(
         }
 
         item("events-header") {
-            SectionHeader(label = stringResource(R.string.single_events))
+            SectionHeader(label = stringResource(R.string.single_events)) { TimelineLink(onEvent) }
         }
         if (state.events.isEmpty()) {
             item("events-empty") {

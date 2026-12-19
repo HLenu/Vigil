@@ -46,7 +46,7 @@ fun TrafficPane(
     val syncing = status.panelId == panel.id && status.running
     val colors = VigilThemeTokens.colors
     val today = LocalDate.now()
-    LaunchedEffect(panel.id, nodes.map { it.uuid }, today) { viewModel.observe(panel, nodes) }
+    LaunchedEffect(panel.id, if (panel.isDemo) nodes else nodes.map { it.uuid }, today) { viewModel.observe(panel, nodes) }
     val reports = remember(state, nodes, stale, today) {
         if (state.panelId != panel.id || state.loading) emptyList() else nodes.map { n ->
             trafficReport(n, state.settings[n.uuid] ?: TrafficPolicy(), state.days[n.uuid].orEmpty(), today, stale)

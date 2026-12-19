@@ -124,6 +124,28 @@ interface DutyDao {
     @Query("DELETE FROM silence_windows WHERE panel_id = :panelId AND node_uuid = :nodeUuid")
     suspend fun deleteSilence(panelId: Long, nodeUuid: String)
 
+    @Query("UPDATE derived_events SET end_ms = :now WHERE panel_id = :panelId AND node_uuid = :nodeUuid AND type = 'SILENCED' AND end_ms > :now")
+    suspend fun truncateMaintenance(panelId: Long, nodeUuid: String, now: Long)
+
+    @Transaction
+    suspend fun endMaintenance(panelId: Long, nodeUuid: String, now: Long) {
+        truncateMaintenance(panelId, nodeUuid, now)
+        deleteSilence(panelId, nodeUuid)
+    }
+
+    @Transaction
+    suspend fun beginMaintenance(window: SilenceEntity, event: DerivedEventEntity) {
+        truncateMaintenance(window.panelId, window.nodeUuid, event.startMs)
+        upsertSilence(window)
+        upsertEvents(listOf(event))
+    }
+
+    @Query("SELECT * FROM derived_events WHERE panel_id = :panelId AND node_uuid = :uuid AND type = 'SILENCED' AND end_ms > :start AND start_ms < :end")
+    suspend fun windows(panelId: Long, uuid: String, start: Long, end: Long): List<DerivedEventEntity>
+
+    @Query("SELECT * FROM derived_events WHERE panel_id = :panelId AND id = :eventId")
+    suspend fun event(panelId: Long, eventId: String): DerivedEventEntity?
+
     @Query("SELECT * FROM derived_events WHERE panel_id = :panelId ORDER BY start_ms DESC LIMIT :limit")
     fun observeEvents(panelId: Long, limit: Int): Flow<List<DerivedEventEntity>>
 

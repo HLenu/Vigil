@@ -165,4 +165,20 @@
     <string name="traffic_stale">Snapshot is stale. Forecasts paused.</string>
     <string name="traffic_today">Today up + down %1$s · %2$d nodes reporting</string>
     <string name="traffic_daily_missing">No complete days yet</string>
+    <string name="timeline_all">All events</string>
+    <string name="timeline_title">Incident history</string>
+    <string name="timeline_period">Last 90 days · local observations only. Gaps may hide incidents.</string>
+    <string name="timeline_empty">No events match these filters.</string>
+    <string name="timeline_nodes">All nodes</string>
+    <string name="timeline_types">All types</string>
+    <string name="timeline_close">Back to duty</string>
+    <string name="timeline_missing">Node no longer on this panel</string>
+    <string name="timeline_hint">This event is outside the chart window.</string>
+    <string name="timeline_unmonitored">Unmonitored</string>
+    <string name="timeline_hour">Hourly archive · %1$s</string>
+    <string name="timeline_archive_missing">No local data for this hour.</string>
+    <string name="timeline_load">Peak CPU %1$s · memory %2$s · disk %3$s</string>
+    <string name="timeline_ping">Task #%1$d · p95 %2$s ms · loss %3$s%%</string>
+    <string name="timeline_incidents">Incident groups · %1$d</string>
+    <string name="timeline_more">View all</string>
 </resources>

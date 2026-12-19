@@ -67,9 +67,9 @@ object EventDerivation {
                     when {
                         badPing != null -> {
                             val summary = if (english) {
-                                "To ${badPing.name} loss ${String.format("%.1f", badPing.loss)}% · avg ${Formatters.ms(badPing.avg)}"
+                                "To ${badPing.name} loss ${String.format(java.util.Locale.US, "%.1f", badPing.loss)}% · avg ${Formatters.ms(badPing.avg)}"
                             } else {
-                                "到 ${badPing.name} 丢包 ${String.format("%.1f", badPing.loss)}% · 均值 ${Formatters.ms(badPing.avg)}"
+                                "到 ${badPing.name} 丢包 ${String.format(java.util.Locale.US, "%.1f", badPing.loss)}% · 均值 ${Formatters.ms(badPing.avg)}"
                             }
                             items += NodeAttentionItem(
                                 node = node,
@@ -86,9 +86,9 @@ object EventDerivation {
                                 severity = if (isSilenced) EventSeverity.MAINTENANCE else EventSeverity.WARN,
                                 badge = "CPU",
                                 summary = if (english) {
-                                    "CPU ${node.cpuUsage.toInt()}% · load ${String.format("%.2f", node.load1)}"
+                                    "CPU ${node.cpuUsage.toInt()}% · load ${String.format(java.util.Locale.US, "%.2f", node.load1)}"
                                 } else {
-                                    "CPU 达 ${node.cpuUsage.toInt()}% · 负载 ${String.format("%.2f", node.load1)}"
+                                    "CPU 达 ${node.cpuUsage.toInt()}% · 负载 ${String.format(java.util.Locale.US, "%.2f", node.load1)}"
                                 },
                                 sinceMs = updatedMs,
                                 isSilenced = isSilenced,
@@ -232,9 +232,9 @@ object EventDerivation {
 
         val loadPts = loadRecords.mapNotNull { rec ->
             Formatters.parseIsoToEpochMs(rec.time)?.let { it to rec }
-        }.sortedBy { it.first }
+        }.distinctBy { it.first }.sortedBy { it.first }
 
-        if (loadPts.size >= 3) {
+        if (loadPts.size >= 2) {
             val deltas = loadPts.zipWithNext { a, b -> (b.first - a.first).coerceAtLeast(1L) }.sorted()
             val medianInterval = deltas[deltas.size / 2].coerceAtLeast(60_000L)
             val gapThreshold = medianInterval * 3L
@@ -248,9 +248,9 @@ object EventDerivation {
                         panelId = panelId,
                         nodeUuid = node.uuid,
                         nodeName = node.name,
-                        type = EventType.OFFLINE,
-                        severity = EventSeverity.CRIT,
-                        title = if (english) "Data gap / offline" else "上报中断 / 离线",
+                        type = EventType.GAP,
+                        severity = EventSeverity.INFO,
+                        title = if (english) "Reporting gap" else "未监测 · 上报中断",
                         detail = if (english) {
                             "${Formatters.clockHm(t0)}–${Formatters.clockHm(t1)}"
                         } else {
@@ -262,49 +262,37 @@ object EventDerivation {
                 }
             }
 
-            // Sustained high CPU (>= 2 consecutive samples >= 90%)
-            var highStart: Long? = null
-            var highCount = 0
-            for (i in loadPts.indices) {
-                val (ts, rec) = loadPts[i]
-                if (rec.cpu >= CPU_HIGH_THRESHOLD) {
-                    if (highStart == null) highStart = ts
-                    highCount++
-                } else {
-                    if (highCount >= 2 && highStart != null) {
-                        val endTs = loadPts[i - 1].first
+            // A reporting gap breaks the consecutive-samples requirement.
+            fun sustained(
+                type: EventType, key: String, label: String, threshold: Double, metric: (LoadRecord) -> Double,
+            ) {
+                var first = -1
+                fun flush(end: Int) {
+                    if (first >= 0 && end > first) {
+                        val start = loadPts[first].first
+                        val last = loadPts[end].first
                         events += DerivedEvent(
-                            id = "${panelId}:${node.uuid}:cpu:$highStart",
-                            panelId = panelId,
-                            nodeUuid = node.uuid,
-                            nodeName = node.name,
-                            type = EventType.HIGH_CPU,
-                            severity = EventSeverity.WARN,
-                            title = if (english) "Sustained CPU >90%" else "CPU 持续 >90%",
-                            detail = "${Formatters.clockHm(highStart)}–${Formatters.clockHm(endTs)}",
-                            startMs = highStart,
-                            endMs = endTs,
+                            id = "$panelId:${node.uuid}:$key:$start",
+                            panelId = panelId, nodeUuid = node.uuid, nodeName = node.name,
+                            type = type, severity = EventSeverity.WARN,
+                            title = if (english) "$label sustained ≥${threshold.toInt()}%" else "$label 持续 ≥${threshold.toInt()}%",
+                            detail = "${Formatters.clockHm(start)}–${Formatters.clockHm(last)}",
+                            startMs = start, endMs = last,
                         )
                     }
-                    highStart = null
-                    highCount = 0
+                    first = -1
                 }
+                for (i in loadPts.indices) {
+                    if (i > 0 && loadPts[i].first - loadPts[i-1].first >= gapThreshold) flush(i - 1)
+                    if (metric(loadPts[i].second) >= threshold) {
+                        if (first < 0) first = i
+                    } else flush(i - 1)
+                }
+                flush(loadPts.lastIndex)
             }
-            if (highCount >= 2 && highStart != null) {
-                val endTs = loadPts.last().first
-                events += DerivedEvent(
-                    id = "${panelId}:${node.uuid}:cpu:$highStart",
-                    panelId = panelId,
-                    nodeUuid = node.uuid,
-                    nodeName = node.name,
-                    type = EventType.HIGH_CPU,
-                    severity = EventSeverity.WARN,
-                    title = if (english) "Sustained CPU >90%" else "CPU 持续 >90%",
-                    detail = "${Formatters.clockHm(highStart)}–${Formatters.clockHm(endTs)}",
-                    startMs = highStart,
-                    endMs = endTs,
-                )
-            }
+            sustained(EventType.HIGH_CPU, "cpu", "CPU", CPU_HIGH_THRESHOLD) { it.cpu }
+            sustained(EventType.HIGH_MEM, "mem", if (english) "Memory" else "内存", MEM_HIGH_THRESHOLD) { it.ramPercent }
+            sustained(EventType.HIGH_DISK, "disk", if (english) "Disk" else "磁盘", DISK_HIGH_THRESHOLD) { it.diskPercent }
         }
 
         // Group ping loss by task & hour
@@ -320,8 +308,8 @@ object EventDerivation {
                     nodeName = node.name,
                     type = EventType.PACKET_LOSS,
                     severity = EventSeverity.CRIT,
-                    title = if (english) "$taskName loss ${String.format("%.0f", b.lossRate)}%"
-                    else "$taskName 丢包 ${String.format("%.0f", b.lossRate)}%",
+                    title = if (english) "$taskName loss ${String.format(java.util.Locale.US, "%.0f", b.lossRate)}%"
+                    else "$taskName 丢包 ${String.format(java.util.Locale.US, "%.0f", b.lossRate)}%",
                     detail = "${Formatters.clockHm(b.startEpochMs)}–${Formatters.clockHm(b.endEpochMs)}",
                     startMs = b.startEpochMs,
                     endMs = b.endEpochMs,
@@ -353,12 +341,13 @@ object EventDerivation {
      */
     fun mergeNearbyEvents(events: List<DerivedEvent>): List<DerivedEvent> {
         if (events.size <= 1) return events
-        val sorted = events.sortedWith(compareBy({ it.nodeUuid }, { it.type }, { it.startMs }))
+        val sorted = events.sortedWith(compareBy({ it.panelId }, { it.nodeUuid }, { it.type }, { it.startMs }))
         val merged = mutableListOf<DerivedEvent>()
         for (evt in sorted) {
             val last = merged.lastOrNull()
             if (last != null &&
-                last.nodeUuid == evt.nodeUuid &&
+                last.panelId == evt.panelId && last.nodeUuid == evt.nodeUuid &&
+                (evt.type != EventType.PACKET_LOSS || last.id.substringBeforeLast(':') == evt.id.substringBeforeLast(':')) &&
                 last.type == evt.type &&
                 evt.startMs - (last.endMs ?: last.startMs) <= MERGE_WINDOW_MS
             ) {

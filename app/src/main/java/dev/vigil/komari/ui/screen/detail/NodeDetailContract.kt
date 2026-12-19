@@ -24,6 +24,7 @@ data class AlignedSeries(
     val netOut: List<Double?> = emptyList(),
     val tcp: List<Double?> = emptyList(),
     val udp: List<Double?> = emptyList(),
+    val processes: List<Int?> = emptyList(),
 )
 
 object NodeDetailContract {
