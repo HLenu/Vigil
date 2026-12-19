@@ -1,0 +1,107 @@
+package dev.vigil.komari.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import dev.vigil.komari.data.local.entity.DerivedEventEntity
+import dev.vigil.komari.data.local.entity.NodeHistoryCacheEntity
+import dev.vigil.komari.data.local.entity.NodeSnapshotCacheEntity
+import dev.vigil.komari.data.local.entity.PanelEntity
+import dev.vigil.komari.data.local.entity.PinnedNodeEntity
+import dev.vigil.komari.data.local.entity.SilenceEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PanelDao {
+    @Query("SELECT * FROM panels ORDER BY is_active DESC, created_at_ms DESC")
+    fun observeAll(): Flow<List<PanelEntity>>
+
+    @Query("SELECT * FROM panels WHERE is_active = 1 LIMIT 1")
+    suspend fun getActive(): PanelEntity?
+
+    @Query("SELECT * FROM panels WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): PanelEntity?
+
+    @Query("SELECT * FROM panels WHERE base_url = :baseUrl LIMIT 1")
+    suspend fun getByBaseUrl(baseUrl: String): PanelEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(panel: PanelEntity): Long
+
+    @Query("UPDATE panels SET is_active = 0")
+    suspend fun deactivateAll()
+
+    @Query("UPDATE panels SET is_active = 1 WHERE id = :id")
+    suspend fun activate(id: Long)
+
+    @Transaction
+    suspend fun setActive(id: Long) {
+        deactivateAll()
+        activate(id)
+    }
+
+    @Query("UPDATE panels SET last_synced_at_ms = :syncedAtMs WHERE id = :id")
+    suspend fun updateLastSynced(id: Long, syncedAtMs: Long)
+
+    @Query("UPDATE panels SET encrypted_credential = '' WHERE id = :id")
+    suspend fun clearCredential(id: Long)
+
+    @Query("DELETE FROM panels WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface MonitorCacheDao {
+    @Query("SELECT * FROM node_snapshot_cache WHERE panel_id = :panelId LIMIT 1")
+    suspend fun getNodeSnapshot(panelId: Long): NodeSnapshotCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNodeSnapshot(entity: NodeSnapshotCacheEntity)
+
+    @Query("SELECT * FROM node_history_cache WHERE panel_id = :panelId AND node_uuid = :nodeUuid AND hours = :hours LIMIT 1")
+    suspend fun getNodeHistory(panelId: Long, nodeUuid: String, hours: Int): NodeHistoryCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNodeHistory(entity: NodeHistoryCacheEntity)
+
+    @Query("DELETE FROM node_snapshot_cache WHERE panel_id = :panelId")
+    suspend fun clearSnapshot(panelId: Long)
+
+    @Query("DELETE FROM node_history_cache WHERE panel_id = :panelId")
+    suspend fun clearHistory(panelId: Long)
+}
+
+@Dao
+interface DutyDao {
+    @Query("SELECT node_uuid FROM pinned_nodes WHERE panel_id = :panelId")
+    fun observePinnedUuids(panelId: Long): Flow<List<String>>
+
+    @Query("SELECT COUNT(*) FROM pinned_nodes WHERE panel_id = :panelId AND node_uuid = :nodeUuid")
+    suspend fun isPinned(panelId: Long, nodeUuid: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun pin(entity: PinnedNodeEntity)
+
+    @Query("DELETE FROM pinned_nodes WHERE panel_id = :panelId AND node_uuid = :nodeUuid")
+    suspend fun unpin(panelId: Long, nodeUuid: String)
+
+    @Query("SELECT * FROM silence_windows WHERE panel_id = :panelId")
+    fun observeSilences(panelId: Long): Flow<List<SilenceEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSilence(entity: SilenceEntity)
+
+    @Query("DELETE FROM silence_windows WHERE panel_id = :panelId AND node_uuid = :nodeUuid")
+    suspend fun deleteSilence(panelId: Long, nodeUuid: String)
+
+    @Query("SELECT * FROM derived_events WHERE panel_id = :panelId ORDER BY start_ms DESC LIMIT :limit")
+    fun observeEvents(panelId: Long, limit: Int): Flow<List<DerivedEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEvents(events: List<DerivedEventEntity>)
+
+    @Query("DELETE FROM derived_events WHERE panel_id = :panelId")
+    suspend fun clearEvents(panelId: Long)
+}

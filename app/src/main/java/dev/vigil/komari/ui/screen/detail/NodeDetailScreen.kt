@@ -1,0 +1,596 @@
+package dev.vigil.komari.ui.screen.detail
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vigil.komari.R
+import dev.vigil.komari.core.format.Formatters
+import dev.vigil.komari.domain.model.AuthType
+import dev.vigil.komari.domain.model.EventSeverity
+import dev.vigil.komari.domain.model.calculateTrafficLimitUsage
+import dev.vigil.komari.ui.components.BandChart
+import dev.vigil.komari.ui.components.HairlineDivider
+import dev.vigil.komari.ui.components.HealthBar
+import dev.vigil.komari.ui.components.QuietChip
+import dev.vigil.komari.ui.components.QuietOutlinedButton
+import dev.vigil.komari.ui.components.SectionHeader
+import dev.vigil.komari.ui.components.StatusDot
+import dev.vigil.komari.ui.components.SyncedMetricChart
+import dev.vigil.komari.ui.theme.VigilMetrics
+import dev.vigil.komari.ui.theme.VigilTextStyles
+import dev.vigil.komari.ui.theme.VigilThemeTokens
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun NodeDetailScreen(
+    nodeUuid: String,
+    isDemo: Boolean,
+    demoScenarioKey: String,
+    focusStartMs: Long,
+    focusEndMs: Long,
+    onBack: () -> Unit,
+    viewModel: NodeDetailViewModel = koinViewModel(key = "$nodeUuid:$isDemo:$demoScenarioKey") {
+        parametersOf(nodeUuid, isDemo, demoScenarioKey, focusStartMs, focusEndMs)
+    },
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val colors = VigilThemeTokens.colors
+    val context = LocalContext.current
+    val english = state.languageTag.startsWith("en")
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    val copiedMsg = stringResource(R.string.detail_ip_copied)
+    val node = state.node
+    val s = state.series
+    val scrub = state.scrubIndex
+
+    val actionDisabledReason = when {
+        node != null && !node.isOnline -> stringResource(R.string.detail_action_disabled_offline)
+        state.panel?.authType == AuthType.GUEST -> stringResource(R.string.detail_action_disabled_guest)
+        else -> stringResource(R.string.detail_action_disabled_proto)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        // Top Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "←",
+                style = VigilTextStyles.MonoLarge,
+                color = colors.ink,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            Text(
+                text = node?.name ?: nodeUuid.take(8),
+                style = VigilTextStyles.PageTitle,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (state.isPinned) "★" else "☆",
+                style = VigilTextStyles.MonoLarge,
+                color = if (state.isPinned) colors.warn else colors.inkMuted,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+                    .clickable { viewModel.onEvent(NodeDetailContract.Event.TogglePin) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+            Box {
+                Text(
+                    text = "⋯",
+                    style = VigilTextStyles.MonoLarge,
+                    color = colors.ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+                        .clickable { moreMenuOpen = true }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+                DropdownMenu(
+                    expanded = moreMenuOpen,
+                    onDismissRequest = { moreMenuOpen = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (state.isSilenced) R.string.duty_action_unsilence else R.string.duty_action_silence)) },
+                        onClick = {
+                            moreMenuOpen = false
+                            viewModel.onEvent(NodeDetailContract.Event.ToggleSilence)
+                        },
+                    )
+                    if (!node?.ipv4.isNullOrBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.detail_copy_ip)) },
+                            onClick = {
+                                moreMenuOpen = false
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("ip", node.ipv4))
+                                Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(if (english) "Refresh" else "刷新") },
+                        onClick = {
+                            moreMenuOpen = false
+                            viewModel.onEvent(NodeDetailContract.Event.Refresh)
+                        },
+                    )
+                }
+            }
+        }
+
+        if (state.isLoading) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp),
+                color = colors.ink,
+                trackColor = colors.line,
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = VigilMetrics.PagePadding),
+        ) {
+            if (node != null) {
+                item("meta") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatusDot(
+                            color = if (node.isOnline) colors.inkMuted else colors.crit,
+                            filled = !node.isOnline,
+                        )
+                        Text(
+                            text = buildString {
+                                append(if (node.isOnline) (if (english) "Online" else "正常") else (if (english) "Offline" else "离线"))
+                                if (node.region.isNotBlank()) append(" · ${node.region}")
+                                if (node.panelName.isNotBlank()) append(" ${node.panelName}")
+                                if (node.isOnline && node.uptime > 0L) {
+                                    append(" · ")
+                                    append(if (english) "Up ${Formatters.uptime(node.uptime, true)}" else "已运行 ${Formatters.uptime(node.uptime, false)}")
+                                }
+                            },
+                            style = VigilTextStyles.Caption,
+                            color = if (node.isOnline) colors.inkMuted else colors.crit,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = listOfNotNull(
+                            node.os.takeIf { it.isNotBlank() },
+                            "${node.cpuCores}C / ${Formatters.bytesCompact(node.memTotal)}",
+                            node.virtualization.takeIf { it.isNotBlank() },
+                            node.agentVersion.takeIf { it.isNotBlank() }?.let { "Agent $it" },
+                        ).joinToString(" · "),
+                        style = VigilTextStyles.MonoSmall,
+                        color = colors.inkMuted,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    HairlineDivider()
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+
+            // Time range chips
+            item("ranges") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DetailTimeRange.entries.forEach { range ->
+                        QuietChip(
+                            label = if (english) range.labelEn else range.labelZh,
+                            selected = state.timeRange == range,
+                            onClick = { viewModel.onEvent(NodeDetailContract.Event.SelectTimeRange(range)) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (scrub != null && scrub in s.timestampsMs.indices) {
+                        Text(
+                            text = Formatters.clockHm(s.timestampsMs[scrub]),
+                            style = VigilTextStyles.MonoSmall,
+                            color = colors.ink,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.detail_scrub_hint),
+                    style = VigilTextStyles.Caption,
+                    color = colors.inkMuted,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // Synchronized time-axis charts
+            item("chart-cpu") {
+                val value = scrub?.let { s.cpu.getOrNull(it) } ?: node?.cpuUsage
+                MetricChartRow(
+                    label = "CPU",
+                    valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
+                    primaryValues = s.cpu,
+                    timestampsMs = s.timestampsMs,
+                    fixedMax = 100.0,
+                    scrubIndex = scrub,
+                    highlightRangeMs = state.highlightRangeMs,
+                    onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
+                )
+            }
+            item("chart-mem") {
+                val value = scrub?.let { s.mem.getOrNull(it) } ?: node?.memPercent
+                MetricChartRow(
+                    label = if (english) "MEM" else "内存",
+                    valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
+                    primaryValues = s.mem,
+                    timestampsMs = s.timestampsMs,
+                    fixedMax = 100.0,
+                    scrubIndex = scrub,
+                    highlightRangeMs = state.highlightRangeMs,
+                    onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
+                )
+            }
+            item("chart-disk") {
+                val value = scrub?.let { s.disk.getOrNull(it) } ?: node?.diskPercent
+                MetricChartRow(
+                    label = if (english) "DISK" else "磁盘",
+                    valueText = value?.let { Formatters.percent(it) } ?: stringResource(R.string.detail_no_data),
+                    primaryValues = s.disk,
+                    timestampsMs = s.timestampsMs,
+                    fixedMax = 100.0,
+                    scrubIndex = scrub,
+                    highlightRangeMs = state.highlightRangeMs,
+                    onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
+                )
+            }
+            item("chart-net") {
+                val inVal = scrub?.let { s.netIn.getOrNull(it)?.toLong() } ?: node?.netIn
+                val outVal = scrub?.let { s.netOut.getOrNull(it)?.toLong() } ?: node?.netOut
+                MetricChartRow(
+                    label = if (english) "NET" else "网络",
+                    valueText = "↓${Formatters.speedCompact(inVal ?: 0L)} ↑${Formatters.speedCompact(outVal ?: 0L)}",
+                    primaryValues = s.netIn,
+                    secondaryValues = s.netOut,
+                    timestampsMs = s.timestampsMs,
+                    fixedMax = null,
+                    scrubIndex = scrub,
+                    highlightRangeMs = state.highlightRangeMs,
+                    onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
+                )
+            }
+            if (node != null) {
+                item("conn-summary") {
+                    val tcpVal = scrub?.let { s.tcp.getOrNull(it)?.toInt() } ?: node.connectionsTcp
+                    val udpVal = scrub?.let { s.udp.getOrNull(it)?.toInt() } ?: node.connectionsUdp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (english) "Connections" else "连接",
+                            style = VigilTextStyles.SectionLabel,
+                            color = colors.inkMuted,
+                        )
+                        Text(
+                            text = "TCP $tcpVal / UDP $udpVal · PROC ${node.process}",
+                            style = VigilTextStyles.MonoSmall,
+                            color = colors.ink,
+                        )
+                    }
+                }
+            }
+
+            // Events section
+            item("events-hdr") {
+                Spacer(Modifier.height(8.dp))
+                SectionHeader(label = stringResource(R.string.detail_events))
+            }
+            if (state.events.isEmpty()) {
+                item("events-none") {
+                    Text(
+                        text = if (english) "No events in this range." else "当前时间段无派生事件。",
+                        style = VigilTextStyles.Caption,
+                        color = colors.inkMuted,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            } else {
+                items(state.events, key = { it.id }) { evt ->
+                    val selected = state.selectedEventId == evt.id
+                    val accent = when (evt.severity) {
+                        EventSeverity.CRIT -> colors.crit
+                        EventSeverity.WARN -> colors.warn
+                        EventSeverity.RECOVERED -> colors.recovered
+                        else -> colors.inkMuted
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+                            .background(if (selected) colors.warnTint else colors.bg)
+                            .clickable { viewModel.onEvent(NodeDetailContract.Event.SelectEvent(evt)) }
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (evt.severity == EventSeverity.CRIT) "⚑ " else "• ",
+                            style = VigilTextStyles.BodyStrong,
+                            color = accent,
+                        )
+                        Text(
+                            text = evt.detail,
+                            style = VigilTextStyles.MonoSmall,
+                            color = colors.inkMuted,
+                            modifier = Modifier.width(104.dp),
+                        )
+                        Text(
+                            text = evt.title,
+                            style = VigilTextStyles.Body,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    HairlineDivider()
+                }
+            }
+
+            // Routes band charts + health bars
+            if (state.routes.isNotEmpty()) {
+                item("routes-hdr") {
+                    Spacer(Modifier.height(10.dp))
+                    SectionHeader(label = stringResource(R.string.detail_routes))
+                }
+                items(state.routes, key = { "route-${it.task.id}" }) { route ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = route.task.name,
+                                style = VigilTextStyles.BodyStrong,
+                                color = colors.ink,
+                            )
+                            Text(
+                                text = "p50 ${route.p50.toInt()} · p95 ${route.p95.toInt()} · loss ${String.format("%.1f", route.lossPercent)}%",
+                                style = VigilTextStyles.MonoSmall,
+                                color = if (route.lossPercent >= 5.0) colors.crit else colors.inkMuted,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        HealthBar(
+                            buckets = route.buckets,
+                            modifier = Modifier.fillMaxWidth(),
+                            barHeight = 10.dp,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        BandChart(
+                            points = route.bandPoints,
+                            modifier = Modifier.fillMaxWidth(),
+                            height = 76.dp,
+                        )
+                    }
+                    HairlineDivider()
+                }
+            }
+
+            // Traffic & Info
+            if (node != null) {
+                item("traffic-info") {
+                    Spacer(Modifier.height(10.dp))
+                    SectionHeader(label = stringResource(R.string.detail_traffic))
+                    val quota = node.calculateTrafficLimitUsage()
+                    Text(
+                        text = if (quota != null) {
+                            "${Formatters.bytesCompact(quota.currentUsage)} / ${Formatters.bytesCompact(quota.limit)} · ${Formatters.percent(quota.usagePercent, 1)}"
+                        } else {
+                            "${Formatters.bytesCompact(node.netTotalUp + node.netTotalDown)} · ${stringResource(R.string.single_no_limit)}"
+                        },
+                        style = VigilTextStyles.Mono,
+                        color = colors.ink,
+                        modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SectionHeader(label = stringResource(R.string.detail_info))
+                    if (node.ipv4.isNotBlank()) {
+                        val shownIp = if (state.revealIp) node.ipv4 else Formatters.maskIp(node.ipv4)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { viewModel.onEvent(NodeDetailContract.Event.ToggleRevealIp) },
+                                )
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(text = "IPv4", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                            Text(
+                                text = "$shownIp (${stringResource(R.string.detail_ip_hint)})",
+                                style = VigilTextStyles.MonoSmall,
+                                color = colors.ink,
+                            )
+                        }
+                        HairlineDivider()
+                    }
+                    if (!node.expiredAt.isNullOrBlank()) {
+                        val expiryMs = Formatters.parseIsoToEpochMs(node.expiredAt)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (english) "Expiry" else "到期日",
+                                style = VigilTextStyles.Caption,
+                                color = colors.inkMuted,
+                            )
+                            Text(
+                                text = expiryMs?.let { Formatters.dateShort(it) } ?: node.expiredAt.take(10),
+                                style = VigilTextStyles.MonoSmall,
+                                color = colors.ink,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
+        }
+
+        // Fixed bottom action bar (disabled with explicit reason per plan §3.6)
+        HairlineDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.surface)
+                .padding(horizontal = VigilMetrics.PagePadding, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QuietOutlinedButton(
+                    text = "⌘ ${stringResource(R.string.duty_action_terminal)}",
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.weight(1f),
+                )
+                QuietOutlinedButton(
+                    text = "≡ ${stringResource(R.string.detail_snippets)}",
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.weight(1f),
+                )
+                QuietOutlinedButton(
+                    text = "⋯ ${stringResource(R.string.detail_more)}",
+                    onClick = { moreMenuOpen = true },
+                    enabled = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = actionDisabledReason,
+                style = VigilTextStyles.Caption,
+                color = colors.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricChartRow(
+    label: String,
+    valueText: String,
+    primaryValues: List<Double?>,
+    timestampsMs: List<Long>,
+    fixedMax: Double?,
+    scrubIndex: Int?,
+    highlightRangeMs: LongRange?,
+    onScrub: (Int?) -> Unit,
+    secondaryValues: List<Double?>? = null,
+) {
+    val colors = VigilThemeTokens.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = VigilTextStyles.SectionLabel,
+                color = colors.inkMuted,
+            )
+            Text(
+                text = valueText,
+                style = VigilTextStyles.MonoStrong,
+                color = colors.ink,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        SyncedMetricChart(
+            primaryValues = primaryValues,
+            secondaryValues = secondaryValues,
+            timestampsMs = timestampsMs,
+            height = 52.dp,
+            fixedMax = fixedMax,
+            scrubIndex = scrubIndex,
+            highlightRangeMs = highlightRangeMs,
+            onScrubIndexChange = onScrub,
+        )
+    }
+}

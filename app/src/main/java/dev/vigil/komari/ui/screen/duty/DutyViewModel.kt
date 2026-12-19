@@ -1,0 +1,412 @@
+package dev.vigil.komari.ui.screen.duty
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.viewModelScope
+import dev.vigil.komari.core.mvi.MviViewModel
+import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
+import dev.vigil.komari.domain.model.DemoFixtures
+import dev.vigil.komari.domain.model.DemoScenario
+import dev.vigil.komari.domain.model.DutyHomeMode
+import dev.vigil.komari.domain.model.EventDerivation
+import dev.vigil.komari.domain.model.Node
+import dev.vigil.komari.domain.repository.LocalDutyRepository
+import dev.vigil.komari.domain.repository.NodeRepository
+import dev.vigil.komari.domain.repository.PanelRepository
+import dev.vigil.komari.ui.components.HealthBucketState
+import dev.vigil.komari.ui.theme.ThemeMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+
+class DutyViewModel(
+    private val panelRepository: PanelRepository,
+    private val nodeRepository: NodeRepository,
+    private val dutyRepository: LocalDutyRepository,
+    private val prefsRepository: UserPreferencesRepository,
+) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
+    DutyContract.State()
+) {
+
+    private var initialized = false
+    private var liveJob: Job? = null
+    private var metaJob: Job? = null
+    private var previousOnlineByUuid: Map<String, Boolean> = emptyMap()
+    private val recentCpuHistory = mutableMapOf<String, MutableList<Double?>>()
+    private val demoPinned = mutableSetOf<String>("tokyo-b1")
+    private val demoSilences = mutableMapOf<String, Long>()
+
+    fun init(demoMode: Boolean) {
+        if (initialized && currentState.isDemo == demoMode) return
+        initialized = true
+        setState { copy(isDemo = demoMode) }
+        observePreferences()
+        if (demoMode) {
+            loadDemoScenario(currentState.demoScenario)
+        } else {
+            loadRealPanel()
+        }
+    }
+
+    override fun onEvent(event: DutyContract.Event) {
+        when (event) {
+            is DutyContract.Event.TabSelected -> setState { copy(activeTab = event.tab) }
+            DutyContract.Event.Refresh -> refreshNow()
+            is DutyContract.Event.SearchChanged -> setState { copy(searchQuery = event.query) }
+            is DutyContract.Event.ToggleGroup -> {
+                val updated = currentState.collapsedGroups.toMutableSet()
+                if (!updated.add(event.group)) updated.remove(event.group)
+                setState { copy(collapsedGroups = updated) }
+            }
+            is DutyContract.Event.TogglePin -> togglePin(event.nodeUuid)
+            is DutyContract.Event.SilenceOneHour -> silenceNode(event.node)
+            is DutyContract.Event.ClearSilence -> clearSilence(event.nodeUuid)
+            is DutyContract.Event.OpenNode -> {
+                sendEffect(
+                    DutyContract.Effect.NavigateDetail(
+                        nodeUuid = event.nodeUuid,
+                        isDemo = currentState.isDemo,
+                        demoScenario = currentState.demoScenario.name,
+                        focusStartMs = event.focusStartMs,
+                        focusEndMs = event.focusEndMs,
+                    )
+                )
+            }
+            DutyContract.Event.DismissArchiveBanner -> {
+                setState { copy(showArchiveBanner = false) }
+                viewModelScope.launch { prefsRepository.dismissArchiveBanner() }
+            }
+            is DutyContract.Event.SetPanelSheetVisible -> setState { copy(showPanelSheet = event.visible) }
+            is DutyContract.Event.SetThemeMode -> {
+                viewModelScope.launch { prefsRepository.setThemeMode(event.mode) }
+            }
+            is DutyContract.Event.SetLanguage -> {
+                viewModelScope.launch {
+                    prefsRepository.setLanguageTag(event.tag)
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(event.tag))
+                }
+            }
+            is DutyContract.Event.SwitchDemoScenario -> {
+                setState { copy(demoScenario = event.scenario, showPanelSheet = false, isDemo = true) }
+                loadDemoScenario(event.scenario)
+            }
+            DutyContract.Event.DisconnectPanel -> disconnect()
+            DutyContract.Event.ClearFlash -> setState { copy(flashedUuids = emptySet()) }
+        }
+    }
+
+    private fun observePreferences() {
+        viewModelScope.launch {
+            prefsRepository.preferencesFlow.collect { prefs ->
+                val langChanged = currentState.languageTag != prefs.languageTag
+                val english = prefs.languageTag.startsWith("en")
+                val recomputedAttention = if (langChanged && currentState.nodes.isNotEmpty()) {
+                    EventDerivation.buildAttentionItems(
+                        nodes = currentState.nodes,
+                        silences = currentState.silences,
+                        english = english,
+                    )
+                } else {
+                    currentState.attentionItems
+                }
+                setState {
+                    copy(
+                        themeMode = ThemeMode.fromKey(prefs.themeMode),
+                        languageTag = prefs.languageTag,
+                        attentionItems = recomputedAttention,
+                        showArchiveBanner = !prefs.archiveBannerDismissed &&
+                            (panel?.capabilities?.loadPreserveHours ?: 24) <= 24,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadDemoScenario(scenario: DemoScenario) {
+        liveJob?.cancel()
+        metaJob?.cancel()
+        previousOnlineByUuid = emptyMap()
+        recentCpuHistory.clear()
+        val now = System.currentTimeMillis()
+        val panel = DemoFixtures.demoPanel(now)
+        val nodes = DemoFixtures.nodesFor(scenario, now)
+        val events = DemoFixtures.eventsFor(scenario, now)
+        val sparklines = nodes.associate { node ->
+            val seed = node.uuid.hashCode().and(0xFF)
+            node.uuid to List(12) { idx ->
+                if (!node.isOnline && idx >= 9) null
+                else (node.cpuUsage + sin((idx + seed) * 0.7) * 6.0).coerceIn(1.0, 99.0)
+            }
+        }
+        val healthyAgg = List(24) { HealthBucketState.NORMAL }
+        val routeBars = nodes.firstOrNull()?.latestPings?.associate { ping ->
+            ping.name to List(24) { idx ->
+                when {
+                    ping.loss >= 10.0 && idx >= 19 -> HealthBucketState.CRIT
+                    idx == 14 -> HealthBucketState.NO_DATA
+                    idx == 21 && scenario == DemoScenario.SINGLE_NODE -> HealthBucketState.WARN
+                    else -> HealthBucketState.NORMAL
+                }
+            }
+        }.orEmpty()
+
+        val english = currentState.languageTag.startsWith("en")
+        val attention = EventDerivation.buildAttentionItems(nodes, demoSilences, now, english)
+        val defaultCollapsed = if (EventDerivation.selectHomeMode(nodes.size) == DutyHomeMode.FOLDED_LARGE) {
+            nodes.map { it.group }.toSet()
+        } else emptySet()
+
+        setState {
+            copy(
+                panel = panel,
+                nodes = nodes,
+                attentionItems = attention,
+                events = events,
+                pinnedUuids = demoPinned.toSet(),
+                silences = demoSilences.toMap(),
+                collapsedGroups = defaultCollapsed,
+                sparklinesByUuid = sparklines,
+                aggregateHealth24h = healthyAgg,
+                singleNodeRouteBars = routeBars,
+                isLoading = false,
+                isRefreshing = false,
+                fromCache = false,
+                lastUpdatedMs = now - 35_000L,
+                errorMessage = null,
+            )
+        }
+    }
+
+    private fun loadRealPanel() {
+        viewModelScope.launch {
+            val active = panelRepository.getActivePanel()
+            if (active == null) {
+                sendEffect(DutyContract.Effect.NavigateOnboarding)
+                return@launch
+            }
+            setState { copy(panel = active, isLoading = true) }
+
+            // 1. Cold-start fast paint from Room cache
+            val cached = nodeRepository.loadCachedNodes(active.id)
+            if (cached.nodes.isNotEmpty()) {
+                applyNodesSnapshot(active.id, cached.nodes, cached.updatedAtMs, fromCache = true, error = null)
+                setState { copy(isLoading = false) }
+            }
+
+            // 2. Observe persisted pins, silences, and derived events
+            metaJob?.cancel()
+            metaJob = launch {
+                combine(
+                    dutyRepository.observePinnedUuids(active.id),
+                    dutyRepository.observeSilences(active.id),
+                    dutyRepository.observeEvents(active.id, limit = 30),
+                ) { pins, silences, events -> Triple(pins, silences, events) }
+                    .collect { (pins, silences, events) ->
+                        val english = currentState.languageTag.startsWith("en")
+                        val attention = EventDerivation.buildAttentionItems(
+                            nodes = currentState.nodes,
+                            silences = silences,
+                            english = english,
+                        )
+                        setState {
+                            copy(
+                                pinnedUuids = pins,
+                                silences = silences,
+                                events = events,
+                                attentionItems = attention,
+                            )
+                        }
+                    }
+            }
+
+            // 3. Initial network refresh
+            val refreshed = nodeRepository.refreshNodes(active)
+            applyNodesSnapshot(
+                panelId = active.id,
+                nodes = refreshed.nodes,
+                updatedAtMs = refreshed.updatedAtMs,
+                fromCache = refreshed.fromCache,
+                error = refreshed.errorMessage,
+            )
+            setState { copy(isLoading = false) }
+
+            // 4. Live WS stream with graceful error handling
+            liveJob?.cancel()
+            liveJob = launch {
+                nodeRepository.observeLiveStatuses(active, pollIntervalMs = 3_000L)
+                    .catch { err ->
+                        setState { copy(fromCache = true, errorMessage = err.message) }
+                    }
+                    .collect { updatedMap ->
+                        val sorted = updatedMap.values.sortedWith(compareBy({ it.weight }, { it.name }))
+                        applyNodesSnapshot(active.id, sorted, System.currentTimeMillis(), fromCache = false, error = null)
+                    }
+            }
+        }
+    }
+
+    private fun refreshNow() {
+        if (currentState.isDemo) {
+            loadDemoScenario(currentState.demoScenario)
+            return
+        }
+        val panel = currentState.panel ?: return
+        setState { copy(isRefreshing = true) }
+        viewModelScope.launch {
+            val res = nodeRepository.refreshNodes(panel)
+            applyNodesSnapshot(panel.id, res.nodes, res.updatedAtMs, res.fromCache, res.errorMessage)
+            setState { copy(isRefreshing = false) }
+        }
+    }
+
+    private fun applyNodesSnapshot(
+        panelId: Long,
+        nodes: List<Node>,
+        updatedAtMs: Long,
+        fromCache: Boolean,
+        error: String?,
+    ) {
+        val now = System.currentTimeMillis()
+        val english = currentState.languageTag.startsWith("en")
+        val prevNodesByUuid = currentState.nodes.associateBy { it.uuid }
+
+        // Detect status flips for one-shot amber flash and transition events
+        val changedUuids = mutableSetOf<String>()
+        for (node in nodes) {
+            val prevOnline = previousOnlineByUuid[node.uuid]
+            if (prevOnline != null && prevOnline != node.isOnline) {
+                changedUuids += node.uuid
+            }
+            val list = recentCpuHistory.getOrPut(node.uuid) { mutableListOf() }
+            list += if (node.isOnline) node.cpuUsage else null
+            if (list.size > 16) list.removeAt(0)
+        }
+        previousOnlineByUuid = nodes.associate { it.uuid to it.isOnline }
+
+        if (prevNodesByUuid.isNotEmpty() && !currentState.isDemo) {
+            val newEvents = EventDerivation.deriveSnapshotTransitions(
+                panelId = panelId,
+                previousByUuid = prevNodesByUuid,
+                currentNodes = nodes,
+                nowMs = now,
+                english = english,
+            )
+            if (newEvents.isNotEmpty()) {
+                viewModelScope.launch { dutyRepository.recordEvents(newEvents) }
+            }
+        }
+
+        val attention = EventDerivation.buildAttentionItems(nodes, currentState.silences, now, english)
+        val hasCrit = attention.any { !it.isSilenced && it.node.isOnline.not() }
+        val aggBars = List(24) { idx ->
+            when {
+                nodes.isEmpty() -> HealthBucketState.NO_DATA
+                idx == 23 && hasCrit -> HealthBucketState.CRIT
+                idx == 23 && attention.any { !it.isSilenced } -> HealthBucketState.WARN
+                idx < 23 && currentState.events.isEmpty() -> HealthBucketState.NORMAL
+                else -> HealthBucketState.NORMAL
+            }
+        }
+        val singleBars = nodes.firstOrNull()?.latestPings?.associate { p ->
+            p.name to List(24) { idx ->
+                when {
+                    idx == 23 && p.loss >= 5.0 -> HealthBucketState.CRIT
+                    idx == 23 && p.loss > 0.0 -> HealthBucketState.WARN
+                    idx < 23 -> HealthBucketState.NO_DATA
+                    else -> HealthBucketState.NORMAL
+                }
+            }
+        }.orEmpty()
+
+        val initialCollapsed = if (currentState.nodes.isEmpty() &&
+            EventDerivation.selectHomeMode(nodes.size) == DutyHomeMode.FOLDED_LARGE
+        ) {
+            nodes.map { it.group }.toSet()
+        } else {
+            currentState.collapsedGroups
+        }
+
+        setState {
+            copy(
+                nodes = nodes,
+                attentionItems = attention,
+                sparklinesByUuid = recentCpuHistory.mapValues { it.value.toList() },
+                aggregateHealth24h = aggBars,
+                singleNodeRouteBars = singleBars,
+                collapsedGroups = initialCollapsed,
+                flashedUuids = if (changedUuids.isNotEmpty()) changedUuids else flashedUuids,
+                fromCache = fromCache,
+                lastUpdatedMs = if (updatedAtMs > 0L) updatedAtMs else lastUpdatedMs,
+                errorMessage = error,
+            )
+        }
+        if (changedUuids.isNotEmpty()) {
+            viewModelScope.launch {
+                delay(900L)
+                setState { copy(flashedUuids = emptySet()) }
+            }
+        }
+    }
+
+    private fun togglePin(uuid: String) {
+        if (currentState.isDemo) {
+            if (!demoPinned.add(uuid)) demoPinned.remove(uuid)
+            setState { copy(pinnedUuids = demoPinned.toSet()) }
+            return
+        }
+        val panelId = currentState.panel?.id ?: return
+        viewModelScope.launch { dutyRepository.togglePinned(panelId, uuid) }
+    }
+
+    private fun silenceNode(node: Node) {
+        val oneHour = 3_600_000L
+        if (currentState.isDemo) {
+            demoSilences[node.uuid] = System.currentTimeMillis() + oneHour
+            val english = currentState.languageTag.startsWith("en")
+            setState {
+                copy(
+                    silences = demoSilences.toMap(),
+                    attentionItems = EventDerivation.buildAttentionItems(nodes, demoSilences, english = english),
+                )
+            }
+            return
+        }
+        val panelId = currentState.panel?.id ?: return
+        viewModelScope.launch { dutyRepository.silenceNode(panelId, node.uuid, node.name, oneHour) }
+    }
+
+    private fun clearSilence(uuid: String) {
+        if (currentState.isDemo) {
+            demoSilences.remove(uuid)
+            val english = currentState.languageTag.startsWith("en")
+            setState {
+                copy(
+                    silences = demoSilences.toMap(),
+                    attentionItems = EventDerivation.buildAttentionItems(nodes, demoSilences, english = english),
+                )
+            }
+            return
+        }
+        val panelId = currentState.panel?.id ?: return
+        viewModelScope.launch { dutyRepository.clearSilence(panelId, uuid) }
+    }
+
+    private fun disconnect() {
+        liveJob?.cancel()
+        metaJob?.cancel()
+        previousOnlineByUuid = emptyMap()
+        recentCpuHistory.clear()
+        setState { copy(showPanelSheet = false) }
+        if (currentState.isDemo) {
+            sendEffect(DutyContract.Effect.NavigateOnboarding)
+            return
+        }
+        viewModelScope.launch {
+            panelRepository.disconnectActivePanel()
+            sendEffect(DutyContract.Effect.NavigateOnboarding)
+        }
+    }
+}

@@ -1,0 +1,217 @@
+package dev.vigil.komari
+
+import dev.vigil.komari.data.remote.KomariAuthService
+import dev.vigil.komari.data.remote.KomariRpcService
+import dev.vigil.komari.data.remote.LoginResult
+import dev.vigil.komari.data.remote.RpcException
+import dev.vigil.komari.data.remote.SessionCheckResult
+import dev.vigil.komari.data.remote.SessionCookieInterceptor
+import dev.vigil.komari.data.remote.SessionManager
+import dev.vigil.komari.data.remote.buildAuthHeader
+import dev.vigil.komari.data.remote.buildKomariWebSocketEndpoint
+import dev.vigil.komari.domain.model.AuthType
+import dev.vigil.komari.domain.repository.ProbeResult
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KomariProtocolTest {
+
+    private fun mockHttpClient(handler: suspend (String, Map<String, String>) -> Triple<HttpStatusCode, String, Map<String, List<String>>>): HttpClient =
+        HttpClient(MockEngine { request ->
+            val hdrs = request.headers.entries().associate { it.key to it.value.joinToString(",") }
+            val (status, body, respHeaders) = handler(request.url.encodedPath, hdrs)
+            respond(
+                content = body,
+                status = status,
+                headers = headersOf(
+                    *respHeaders.entries.map { it.key to it.value }.toTypedArray(),
+                    HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
+                ),
+            )
+        }) {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true; isLenient = true })
+            }
+        }
+
+    @Test
+    fun authHeaders_respectAuthTypes() {
+        assertNull(buildAuthHeader("", AuthType.PASSWORD))
+        assertNull(buildAuthHeader("tok", AuthType.GUEST))
+        val pw = buildAuthHeader("tok123", AuthType.PASSWORD)
+        assertEquals("Cookie", pw?.name)
+        assertEquals("session_token=tok123", pw?.value)
+        val key = buildAuthHeader("ak_99", AuthType.API_KEY)
+        assertEquals("Authorization", key?.name)
+        assertEquals("Bearer ak_99", key?.value)
+    }
+
+    @Test
+    fun wsEndpoint_handlesHttpsSubpathIpv6AndPorts() {
+        val ep1 = buildKomariWebSocketEndpoint("https://status.example.com/sub/", "/api/rpc2")
+        assertTrue(ep1.isSecure)
+        assertEquals(443, ep1.port)
+        assertEquals("/sub/api/rpc2", ep1.path)
+        assertEquals("https://status.example.com", ep1.origin)
+
+        val ep2 = buildKomariWebSocketEndpoint("http://[::1]:8080", "/api/rpc2")
+        assertFalse(ep2.isSecure)
+        assertEquals(8080, ep2.port)
+        assertEquals("http://[::1]:8080", ep2.origin)
+
+        val ep3 = buildKomariWebSocketEndpoint("https://status.example.com:443", "/api/rpc2")
+        assertEquals("https://status.example.com", ep3.origin)
+    }
+
+    @Test
+    fun probePanel_parsesWrappedAndFlatPayloads() = runTest {
+        val client = mockHttpClient { path, _ ->
+            when (path) {
+                "/api/version" -> Triple(HttpStatusCode.OK, """{"data":{"version":"1.6.2"}}""", emptyMap())
+                "/api/public" -> Triple(
+                    HttpStatusCode.OK,
+                    """{"data":{"private_site":true,"record_enabled":true,"record_preserve_time":24,"ping_record_preserve_time":48,"sitename":"Demo"}}""",
+                    emptyMap(),
+                )
+                else -> Triple(HttpStatusCode.NotFound, "{}", emptyMap())
+            }
+        }
+        val auth = KomariAuthService(client)
+        val res = auth.probePanel("https://panel.example.com")
+        assertTrue(res is ProbeResult.Success)
+        val caps = (res as ProbeResult.Success).capabilities
+        assertEquals("1.6.2", caps.komariVersion)
+        assertTrue(caps.isSupported16x)
+        assertTrue(caps.privateSite)
+        assertEquals(24, caps.loadPreserveHours)
+        assertEquals(48, caps.pingPreserveHours)
+        assertEquals("Demo", caps.siteName)
+    }
+
+    @Test
+    fun login_handlesSuccess2faPromptAndBadCode() = runTest {
+        val okClient = mockHttpClient { _, _ ->
+            Triple(
+                HttpStatusCode.OK,
+                """{"status":"ok"}""",
+                mapOf("Set-Cookie" to listOf("session_token=abc_xyz; Path=/; HttpOnly")),
+            )
+        }
+        assertEquals(
+            LoginResult.Success("abc_xyz"),
+            KomariAuthService(okClient).login("https://p.example", "admin", "pw"),
+        )
+
+        val need2faClient = mockHttpClient { _, _ ->
+            Triple(HttpStatusCode.Unauthorized, """{"message":"2FA code required"}""", emptyMap())
+        }
+        assertTrue(KomariAuthService(need2faClient).login("https://p.example", "admin", "pw") is LoginResult.Requires2FA)
+        assertTrue(KomariAuthService(need2faClient).login("https://p.example", "admin", "pw", "123456") is LoginResult.Error)
+    }
+
+    @Test
+    fun checkSession_distinguishesInvalidAndTransientErrors() = runTest {
+        val client500 = mockHttpClient { _, _ -> Triple(HttpStatusCode.InternalServerError, "err", emptyMap()) }
+        assertTrue(KomariAuthService(client500).checkSession("https://p.example", "t") is SessionCheckResult.TransientError)
+
+        val client401 = mockHttpClient { _, _ -> Triple(HttpStatusCode.Unauthorized, "{}", emptyMap()) }
+        assertEquals(SessionCheckResult.Invalid, KomariAuthService(client401).checkSession("https://p.example", "t"))
+
+        val clientGuest = mockHttpClient { _, _ ->
+            Triple(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":{"logged_in":true,"username":"Guest"}}""", emptyMap())
+        }
+        assertEquals(SessionCheckResult.Invalid, KomariAuthService(clientGuest).checkSession("https://p.example", "t"))
+
+        val clientValid = mockHttpClient { _, _ ->
+            Triple(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":{"logged_in":true,"username":"admin"}}""", emptyMap())
+        }
+        assertEquals(SessionCheckResult.Valid, KomariAuthService(clientValid).checkSession("https://p.example", "t"))
+    }
+
+    @Test
+    fun rpcService_decodesNullResultAndThrowsOnError() = runTest {
+        val nullClient = mockHttpClient { _, _ ->
+            Triple(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"result":null}""", emptyMap())
+        }
+        assertTrue(KomariRpcService(nullClient).getNodes("https://p.example", "t").isEmpty())
+
+        val errClient = mockHttpClient { _, _ ->
+            Triple(HttpStatusCode.OK, """{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"boom"}}""", emptyMap())
+        }
+        var caught: RpcException? = null
+        try {
+            KomariRpcService(errClient).getNodes("https://p.example", "t")
+        } catch (e: RpcException) {
+            caught = e
+        }
+        assertEquals(-32000, caught?.code)
+    }
+
+    @Test
+    fun sessionCookieInterceptor_guardsCrossHostAndExplicitHeaders() {
+        val sessionManager = SessionManager().apply {
+            setSession(1L, "https://panel.example.com", "secret_tok", AuthType.PASSWORD)
+        }
+        val interceptor = SessionCookieInterceptor(sessionManager)
+
+        fun capture(req: Request): Request {
+            var seen: Request? = null
+            val client = OkHttpClient.Builder()
+                .addInterceptor(interceptor)
+                .addInterceptor { chain ->
+                    seen = chain.request()
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("".toResponseBody(null))
+                        .build()
+                }
+                .build()
+            client.newCall(req).execute().close()
+            return seen!!
+        }
+
+        val sameHost = capture(Request.Builder().url("https://panel.example.com/api/rpc2").build())
+        assertEquals("session_token=secret_tok", sameHost.header("Cookie"))
+
+        val otherHost = capture(Request.Builder().url("https://evil.example.com/api/rpc2").build())
+        assertNull(otherHost.header("Cookie"))
+
+        val explicitAuth = capture(
+            Request.Builder()
+                .url("https://panel.example.com/api/rpc2")
+                .header("Authorization", "Bearer other_key")
+                .build()
+        )
+        assertNull(explicitAuth.header("Cookie"))
+        assertEquals("Bearer other_key", explicitAuth.header("Authorization"))
+
+        val loginReq = capture(Request.Builder().url("https://panel.example.com/api/login").build())
+        assertNull(loginReq.header("Cookie"))
+
+        val probeVersion = capture(Request.Builder().url("https://panel.example.com/api/version").build())
+        assertNull(probeVersion.header("Cookie"))
+
+        val probePublic = capture(Request.Builder().url("https://panel.example.com/api/public").build())
+        assertNull(probePublic.header("Cookie"))
+    }
+}

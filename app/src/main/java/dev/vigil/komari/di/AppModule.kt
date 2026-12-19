@@ -1,0 +1,93 @@
+package dev.vigil.komari.di
+
+import androidx.room.Room
+import dev.vigil.komari.data.local.VigilDatabase
+import dev.vigil.komari.data.local.crypto.CryptoManager
+import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
+import dev.vigil.komari.data.remote.KomariAuthService
+import dev.vigil.komari.data.remote.KomariRpcService
+import dev.vigil.komari.data.remote.SessionCookieInterceptor
+import dev.vigil.komari.data.remote.SessionManager
+import dev.vigil.komari.data.repository.LocalDutyRepositoryImpl
+import dev.vigil.komari.data.repository.NodeRepositoryImpl
+import dev.vigil.komari.data.repository.PanelRepositoryImpl
+import dev.vigil.komari.domain.repository.LocalDutyRepository
+import dev.vigil.komari.domain.repository.NodeRepository
+import dev.vigil.komari.domain.repository.PanelRepository
+import dev.vigil.komari.ui.screen.detail.NodeDetailViewModel
+import dev.vigil.komari.ui.screen.duty.DutyViewModel
+import dev.vigil.komari.ui.screen.onboarding.OnboardingViewModel
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+val appModule = module {
+    single { SessionManager() }
+    single { CryptoManager() }
+    single { UserPreferencesRepository(androidContext()) }
+
+    single {
+        val sessionManager: SessionManager = get()
+        HttpClient(OkHttp) {
+            engine {
+                addInterceptor(SessionCookieInterceptor(sessionManager))
+            }
+            install(ContentNegotiation) {
+                json(
+                    Json {
+                        ignoreUnknownKeys = true
+                        isLenient = true
+                        prettyPrint = false
+                    }
+                )
+            }
+            install(WebSockets)
+            install(HttpTimeout) {
+                requestTimeoutMillis = 25_000L
+                connectTimeoutMillis = 12_000L
+                socketTimeoutMillis = 25_000L
+            }
+        }
+    }
+
+    single { KomariAuthService(get()) }
+    single { KomariRpcService(get()) }
+
+    single {
+        Room.databaseBuilder(
+            androidContext(),
+            VigilDatabase::class.java,
+            "vigil_database",
+        ).build()
+    }
+    single { get<VigilDatabase>().panelDao() }
+    single { get<VigilDatabase>().monitorCacheDao() }
+    single { get<VigilDatabase>().dutyDao() }
+
+    single<PanelRepository> { PanelRepositoryImpl(get(), get(), get(), get(), get()) }
+    single<NodeRepository> { NodeRepositoryImpl(get(), get(), get(), get()) }
+    single<LocalDutyRepository> { LocalDutyRepositoryImpl(get()) }
+
+    viewModel { OnboardingViewModel(get(), get()) }
+    viewModel { DutyViewModel(get(), get(), get(), get()) }
+    viewModel { params ->
+        NodeDetailViewModel(
+            nodeUuid = params.get(0),
+            isDemo = params.get(1),
+            demoScenarioKey = params.get(2),
+            focusStartMs = params.get(3),
+            focusEndMs = params.get(4),
+            panelRepository = get(),
+            nodeRepository = get(),
+            dutyRepository = get(),
+            prefsRepository = get(),
+        )
+    }
+}

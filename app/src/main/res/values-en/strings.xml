@@ -1,0 +1,112 @@
+<resources>
+    <string name="app_name">Vigil</string>
+
+    <!-- Navigation -->
+    <string name="tab_duty">Duty</string>
+    <string name="tab_routes">Routes</string>
+    <string name="tab_traffic">Traffic</string>
+    <string name="panel_menu">Panel</string>
+
+    <!-- Onboarding -->
+    <string name="onboard_title">Connect your Komari</string>
+    <string name="onboard_step_hint">Step %1$d / 4</string>
+    <string name="onboard_url_label">Panel URL</string>
+    <string name="onboard_url_placeholder">https://status.example.com</string>
+    <string name="onboard_paste_clipboard">Paste clipboard: %1$s</string>
+    <string name="onboard_demo_entry">No test panel? Explore with demo data</string>
+    <string name="onboard_next">Next</string>
+    <string name="onboard_continue">Continue</string>
+    <string name="onboard_back">Back</string>
+    <string name="onboard_probing">Probing panel capabilities…</string>
+    <string name="onboard_login_method">Sign-in method</string>
+    <string name="onboard_auth_password">Username &amp; password (recommended, 2FA supported)</string>
+    <string name="onboard_auth_api_key">API Key (admin privilege, no 2FA for terminal)</string>
+    <string name="onboard_auth_guest">Guest (public sites only; no terminal or admin)</string>
+    <string name="onboard_guest_disabled_private">Private site — sign-in required</string>
+    <string name="onboard_username">Username</string>
+    <string name="onboard_password">Password</string>
+    <string name="onboard_2fa">2FA code (6 digits)</string>
+    <string name="onboard_api_key">API Key</string>
+    <string name="onboard_api_key_warn">API Keys carry full admin privileges. Stored encrypted in Android KeyStore; prefer password + 2FA when possible.</string>
+    <string name="onboard_display_name">Display name</string>
+    <string name="onboard_totp_notice">TOTP is used once for this login and never stored. New terminal sessions will ask again.</string>
+    <string name="onboard_sign_in">Sign in</string>
+    <string name="onboard_guest_enter">Enter as guest</string>
+    <string name="onboard_alert_title">How to alert you</string>
+    <string name="onboard_alert_offline">Offline for more than %1$d min</string>
+    <string name="onboard_alert_traffic">Projected traffic overage</string>
+    <string name="onboard_alert_high_load">Sustained high CPU / memory</string>
+    <string name="onboard_alert_dnd">Quiet hours 23:00–07:00</string>
+    <string name="onboard_alert_bg_warn">Background checks are subject to Android power saving (15–30 min delay). Full background alerts ship in v1.0.</string>
+    <string name="onboard_allow_notifications">Allow notifications</string>
+    <string name="onboard_skip_enter">Open Duty Desk</string>
+
+    <!-- Duty Home -->
+    <string name="duty_all_clear">All clear</string>
+    <string name="duty_all_clear_sub">%1$d online · no anomalies in 24h</string>
+    <string name="duty_need_attention">%1$d need attention</string>
+    <string name="duty_section_attention">Needs attention</string>
+    <string name="duty_section_today">Today</string>
+    <string name="duty_section_pinned">Pinned</string>
+    <string name="duty_section_normal">%1$d healthy</string>
+    <string name="duty_section_all">All %1$d nodes</string>
+    <string name="duty_action_view">Inspect</string>
+    <string name="duty_action_terminal">SSH</string>
+    <string name="duty_action_silence">Silence 1h</string>
+    <string name="duty_action_unsilence">Unsilence</string>
+    <string name="duty_action_pin">Pin</string>
+    <string name="duty_action_unpin">Unpin</string>
+    <string name="duty_silenced_tag">Silenced</string>
+    <string name="duty_offline_banner">Offline · showing cache (%1$s)</string>
+    <string name="duty_archive_banner">Retention note: panel retains %1$dh of records. Local rolling archive arrives in v1.0.</string>
+    <string name="duty_got_it">Got it</string>
+    <string name="duty_search_hint">Search node or group</string>
+    <string name="duty_expand">Expand</string>
+    <string name="duty_collapse">Collapse</string>
+    <string name="duty_demo_badge">DEMO</string>
+    <string name="duty_empty">No nodes reported</string>
+    <string name="duty_terminal_prototype_msg">SSH terminal migrates in v1.0 (prototype stage).</string>
+
+    <!-- Single Node -->
+    <string name="single_healthy">%1$s is healthy</string>
+    <string name="single_attention">%1$s needs attention</string>
+    <string name="single_traffic">Monthly traffic</string>
+    <string name="single_routes">Routes (24h)</string>
+    <string name="single_events">Recent events</string>
+    <string name="single_no_limit">No quota set</string>
+
+    <!-- Node Detail -->
+    <string name="detail_live">Live</string>
+    <string name="detail_no_data">Gap</string>
+    <string name="detail_scrub_hint">Drag across any chart to inspect synchronized readings</string>
+    <string name="detail_events">Events</string>
+    <string name="detail_routes">Routes</string>
+    <string name="detail_traffic">Monthly traffic</string>
+    <string name="detail_info">Node info</string>
+    <string name="detail_ip_hint">Long press to reveal IP</string>
+    <string name="detail_snippets">Snippets</string>
+    <string name="detail_more">More</string>
+    <string name="detail_copy_ip">Copy IP</string>
+    <string name="detail_ip_copied">IP copied</string>
+    <string name="detail_action_disabled_offline">Node offline — terminal unavailable</string>
+    <string name="detail_action_disabled_guest">Guest mode — terminal disabled</string>
+    <string name="detail_action_disabled_proto">Terminal &amp; snippets arrive in v1.0</string>
+
+    <!-- Panel Sheet -->
+    <string name="sheet_appearance">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_oled">OLED Black</string>
+    <string name="sheet_language">Language</string>
+    <string name="sheet_demo_scenarios">Prototype views (demo data)</string>
+    <string name="sheet_disconnect">Disconnect panel</string>
+    <string name="sheet_exit_demo">Exit demo &amp; connect panel</string>
+    <string name="sheet_capabilities">Capabilities</string>
+
+    <!-- Placeholder Tabs -->
+    <string name="placeholder_routes_title">Route Comparison (v1.0)</string>
+    <string name="placeholder_routes_desc">Compare 2–4 nodes against the same Ping target with p50 / p10–p90 latency bands and loss ticks.\nNote: Komari measures node → target, not phone → node.</string>
+    <string name="placeholder_traffic_title">Traffic Forecast (v1.0)</string>
+    <string name="placeholder_traffic_desc">Uses local rolling archives with 14-day median and P25–P75 range projection to estimate exhaustion dates.</string>
+</resources>

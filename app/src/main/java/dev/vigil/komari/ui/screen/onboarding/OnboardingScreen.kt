@@ -1,0 +1,617 @@
+package dev.vigil.komari.ui.screen.onboarding
+
+import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vigil.komari.R
+import dev.vigil.komari.domain.model.AuthType
+import dev.vigil.komari.ui.components.HairlineDivider
+import dev.vigil.komari.ui.components.QuietBanner
+import dev.vigil.komari.ui.components.QuietOutlinedButton
+import dev.vigil.komari.ui.components.QuietPrimaryButton
+import dev.vigil.komari.ui.components.SectionHeader
+import dev.vigil.komari.ui.theme.VigilMetrics
+import dev.vigil.komari.ui.theme.VigilTextStyles
+import dev.vigil.komari.ui.theme.VigilThemeTokens
+import org.koin.compose.viewmodel.koinViewModel
+
+@Composable
+fun OnboardingScreen(
+    onNavigateHome: (demoMode: Boolean) -> Unit,
+    viewModel: OnboardingViewModel = koinViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val colors = VigilThemeTokens.colors
+
+    LaunchedEffect(Unit) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+        if (!clipText.isNullOrBlank() && (clipText.startsWith("http://") || clipText.startsWith("https://"))) {
+            viewModel.onEvent(OnboardingContract.Event.ClipboardDetected(clipText))
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effect.collect { effect ->
+            when (effect) {
+                is OnboardingContract.Effect.NavigateHome -> onNavigateHome(effect.demoMode)
+            }
+        }
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding) },
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = VigilMetrics.PagePadding),
+    ) {
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = VigilTextStyles.MonoStrong,
+                color = colors.inkMuted,
+            )
+            Text(
+                text = stringResource(R.string.onboard_step_hint, state.step),
+                style = VigilTextStyles.MonoSmall,
+                color = colors.inkMuted,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        // Step progress hairline
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (i in 1..4) {
+                Spacer(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(2.dp)
+                        .background(if (i <= state.step) colors.ink else colors.line),
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            when (state.step) {
+                1 -> StepUrl(state, viewModel::onEvent)
+                2 -> StepProbe(state, viewModel::onEvent)
+                3 -> StepLogin(state, viewModel::onEvent)
+                4 -> StepAlerts(state, viewModel::onEvent)
+            }
+
+            state.errorMessage?.let { err ->
+                Spacer(Modifier.height(16.dp))
+                QuietBanner(
+                    text = err,
+                    accentColor = colors.crit,
+                    tintColor = colors.critTint,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+
+        HairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.step in 2..3) {
+                QuietOutlinedButton(
+                    text = stringResource(R.string.onboard_back),
+                    onClick = { viewModel.onEvent(OnboardingContract.Event.BackClicked) },
+                    enabled = !state.isLoading,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            when (state.step) {
+                1 -> QuietPrimaryButton(
+                    text = if (state.isLoading) stringResource(R.string.onboard_probing) else stringResource(R.string.onboard_next),
+                    onClick = { viewModel.onEvent(OnboardingContract.Event.ProbeClicked) },
+                    enabled = !state.isLoading && state.urlInput.isNotBlank(),
+                )
+                2 -> QuietPrimaryButton(
+                    text = stringResource(R.string.onboard_continue),
+                    onClick = { viewModel.onEvent(OnboardingContract.Event.ProceedToLogin) },
+                )
+                3 -> QuietPrimaryButton(
+                    text = if (state.selectedAuthType == AuthType.GUEST) {
+                        stringResource(R.string.onboard_guest_enter)
+                    } else {
+                        stringResource(R.string.onboard_sign_in)
+                    },
+                    onClick = { viewModel.onEvent(OnboardingContract.Event.SubmitAuth) },
+                    enabled = !state.isLoading,
+                )
+                4 -> {
+                    QuietOutlinedButton(
+                        text = stringResource(R.string.onboard_skip_enter),
+                        onClick = { viewModel.onEvent(OnboardingContract.Event.FinishOnboarding) },
+                    )
+                    QuietPrimaryButton(
+                        text = stringResource(R.string.onboard_allow_notifications),
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                viewModel.onEvent(OnboardingContract.Event.FinishOnboarding)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        if (state.isLoading) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepUrl(
+    state: OnboardingContract.State,
+    onEvent: (OnboardingContract.Event) -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    Text(
+        text = stringResource(R.string.onboard_title),
+        style = VigilTextStyles.StatusHeadline,
+        color = colors.ink,
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "支持 Komari 1.6.x，凭据仅存于本机 KeyStore 加密库。",
+        style = VigilTextStyles.Body,
+        color = colors.inkMuted,
+    )
+    Spacer(Modifier.height(24.dp))
+
+    OutlinedTextField(
+        value = state.urlInput,
+        onValueChange = { onEvent(OnboardingContract.Event.UrlChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.onboard_url_label)) },
+        placeholder = {
+            Text(
+                text = stringResource(R.string.onboard_url_placeholder),
+                style = VigilTextStyles.Mono,
+                color = colors.inkMuted.copy(alpha = 0.7f),
+            )
+        },
+        textStyle = VigilTextStyles.Mono.copy(color = colors.ink),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+        colors = quietTextFieldColors(),
+    )
+
+    state.clipboardUrl?.let { clip ->
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+                .clickable { onEvent(OnboardingContract.Event.UseClipboardUrl) },
+            color = colors.surface,
+            border = BorderStroke(VigilMetrics.Hairline, colors.line),
+            shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+        ) {
+            Text(
+                text = stringResource(R.string.onboard_paste_clipboard, clip),
+                style = VigilTextStyles.MonoSmall,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            )
+        }
+    }
+
+    Spacer(Modifier.height(32.dp))
+    HairlineDivider()
+    Spacer(Modifier.height(12.dp))
+    TextButton(
+        onClick = { onEvent(OnboardingContract.Event.EnterDemo) },
+    ) {
+        Text(
+            text = stringResource(R.string.onboard_demo_entry),
+            style = VigilTextStyles.Body,
+            color = colors.inkMuted,
+        )
+    }
+}
+
+@Composable
+private fun StepProbe(
+    state: OnboardingContract.State,
+    onEvent: (OnboardingContract.Event) -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    val caps = state.capabilities ?: return
+
+    Text(
+        text = "探测结果",
+        style = VigilTextStyles.StatusHeadline,
+        color = colors.ink,
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = state.urlInput,
+        style = VigilTextStyles.MonoSmall,
+        color = colors.inkMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(16.dp))
+
+    ProbeLine("✓ Komari ${caps.komariVersion.ifBlank { "未知版本" }}", isWarning = !caps.isSupported16x)
+    ProbeLine(
+        text = if (caps.isHttps) "✓ HTTPS / WebSocket 可用" else "▲ 明文 HTTP（Android 9+ 默认可能拦截）",
+        isWarning = !caps.isHttps,
+    )
+    ProbeLine(
+        text = if (caps.privateSite) "• 私有站点：需要登录后查看" else "• 公开站点：允许游客只读访问",
+        isWarning = false,
+    )
+    ProbeLine(
+        text = "• 面板保留历史：负载 ${caps.loadPreserveHours}h · 延迟 ${caps.pingPreserveHours}h",
+        isWarning = false,
+    )
+    Text(
+        text = "   → 首发版将自动在本机按小时归档，默认保留 90 天",
+        style = VigilTextStyles.Caption,
+        color = colors.inkMuted,
+    )
+
+    Spacer(Modifier.height(24.dp))
+    SectionHeader(label = stringResource(R.string.onboard_login_method))
+
+    AuthOptionRow(
+        label = stringResource(R.string.onboard_auth_password),
+        selected = state.selectedAuthType == AuthType.PASSWORD,
+        enabled = true,
+        onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.PASSWORD)) },
+    )
+    HairlineDivider()
+    AuthOptionRow(
+        label = stringResource(R.string.onboard_auth_api_key),
+        selected = state.selectedAuthType == AuthType.API_KEY,
+        enabled = true,
+        onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.API_KEY)) },
+    )
+    HairlineDivider()
+    AuthOptionRow(
+        label = stringResource(R.string.onboard_auth_guest),
+        subtitle = if (caps.privateSite) stringResource(R.string.onboard_guest_disabled_private) else null,
+        selected = state.selectedAuthType == AuthType.GUEST,
+        enabled = !caps.privateSite,
+        onClick = { onEvent(OnboardingContract.Event.AuthTypeSelected(AuthType.GUEST)) },
+    )
+}
+
+@Composable
+private fun StepLogin(
+    state: OnboardingContract.State,
+    onEvent: (OnboardingContract.Event) -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    Text(
+        text = when (state.selectedAuthType) {
+            AuthType.PASSWORD -> "账号登录"
+            AuthType.API_KEY -> "API Key 登录"
+            AuthType.GUEST -> "游客模式"
+        },
+        style = VigilTextStyles.StatusHeadline,
+        color = colors.ink,
+    )
+    Spacer(Modifier.height(20.dp))
+
+    when (state.selectedAuthType) {
+        AuthType.PASSWORD -> {
+            OutlinedTextField(
+                value = state.username,
+                onValueChange = { onEvent(OnboardingContract.Event.UsernameChanged(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.onboard_username)) },
+                singleLine = true,
+                textStyle = VigilTextStyles.Mono.copy(color = colors.ink),
+                shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+                colors = quietTextFieldColors(),
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = state.password,
+                onValueChange = { onEvent(OnboardingContract.Event.PasswordChanged(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.onboard_password)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                textStyle = VigilTextStyles.Mono.copy(color = colors.ink),
+                shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+                colors = quietTextFieldColors(),
+            )
+            if (state.showTwoFaField) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = state.twoFaCode,
+                    onValueChange = { onEvent(OnboardingContract.Event.TwoFaChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.onboard_2fa)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = VigilTextStyles.MonoLarge.copy(color = colors.ink),
+                    shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+                    colors = quietTextFieldColors(),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.onboard_totp_notice),
+                style = VigilTextStyles.Caption,
+                color = colors.inkMuted,
+            )
+        }
+        AuthType.API_KEY -> {
+            QuietBanner(
+                text = stringResource(R.string.onboard_api_key_warn),
+                accentColor = colors.warn,
+                tintColor = colors.warnTint,
+            )
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = state.apiKey,
+                onValueChange = { onEvent(OnboardingContract.Event.ApiKeyChanged(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.onboard_api_key)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                textStyle = VigilTextStyles.Mono.copy(color = colors.ink),
+                shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+                colors = quietTextFieldColors(),
+            )
+        }
+        AuthType.GUEST -> {
+            Text(
+                text = "将以只读游客身份连接公开站点。不能打开终端或管理节点。",
+                style = VigilTextStyles.Body,
+                color = colors.inkMuted,
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    OutlinedTextField(
+        value = state.displayName,
+        onValueChange = { onEvent(OnboardingContract.Event.DisplayNameChanged(it)) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.onboard_display_name)) },
+        singleLine = true,
+        textStyle = VigilTextStyles.Body.copy(color = colors.ink),
+        shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+        colors = quietTextFieldColors(),
+    )
+}
+
+@Composable
+private fun StepAlerts(
+    state: OnboardingContract.State,
+    onEvent: (OnboardingContract.Event) -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    Text(
+        text = stringResource(R.string.onboard_alert_title),
+        style = VigilTextStyles.StatusHeadline,
+        color = colors.ink,
+    )
+    Spacer(Modifier.height(16.dp))
+
+    CheckRow(
+        label = stringResource(R.string.onboard_alert_offline, state.alertOfflineMinutes),
+        checked = state.alertOfflineEnabled,
+        onCheckedChange = { onEvent(OnboardingContract.Event.AlertOfflineToggled(it)) },
+    )
+    HairlineDivider()
+    CheckRow(
+        label = stringResource(R.string.onboard_alert_traffic),
+        checked = state.alertTrafficEnabled,
+        onCheckedChange = { onEvent(OnboardingContract.Event.AlertTrafficToggled(it)) },
+    )
+    HairlineDivider()
+    CheckRow(
+        label = stringResource(R.string.onboard_alert_high_load),
+        checked = state.alertHighLoadEnabled,
+        onCheckedChange = { onEvent(OnboardingContract.Event.AlertHighLoadToggled(it)) },
+    )
+    Spacer(Modifier.height(12.dp))
+    Text(
+        text = stringResource(R.string.onboard_alert_dnd),
+        style = VigilTextStyles.Caption,
+        color = colors.inkMuted,
+    )
+    Spacer(Modifier.height(20.dp))
+    QuietBanner(
+        text = stringResource(R.string.onboard_alert_bg_warn),
+        accentColor = colors.warn,
+        tintColor = colors.warnTint,
+    )
+}
+
+@Composable
+private fun ProbeLine(text: String, isWarning: Boolean) {
+    val colors = VigilThemeTokens.colors
+    Text(
+        text = text,
+        style = VigilTextStyles.Mono,
+        color = if (isWarning) colors.warn else colors.ink,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun AuthOptionRow(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+) {
+    val colors = VigilThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            enabled = enabled,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = colors.ink,
+                unselectedColor = colors.inkMuted,
+                disabledSelectedColor = colors.inkMuted.copy(alpha = 0.5f),
+                disabledUnselectedColor = colors.inkMuted.copy(alpha = 0.5f),
+            ),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = VigilTextStyles.Body,
+                color = if (enabled) colors.ink else colors.inkMuted.copy(alpha = 0.6f),
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = VigilTextStyles.Caption,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = colors.ink,
+                uncheckedColor = colors.inkMuted,
+                checkmarkColor = colors.bg,
+            ),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = label,
+            style = VigilTextStyles.Body,
+            color = colors.ink,
+        )
+    }
+}
+
+@Composable
+private fun quietTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = VigilThemeTokens.colors.ink,
+    unfocusedBorderColor = VigilThemeTokens.colors.line,
+    focusedLabelColor = VigilThemeTokens.colors.ink,
+    unfocusedLabelColor = VigilThemeTokens.colors.inkMuted,
+    cursorColor = VigilThemeTokens.colors.ink,
+    focusedContainerColor = VigilThemeTokens.colors.surface,
+    unfocusedContainerColor = VigilThemeTokens.colors.surface,
+)
