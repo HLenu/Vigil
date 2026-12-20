@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Reiyula
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+# See LICENSES/LicenseRef-MITNC-1.0.txt for the full terms.
+
 # Verify the artifact that will be handed to testers, not just Gradle's exit code.
 set -euo pipefail
 
