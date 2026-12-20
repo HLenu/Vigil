@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.vigil.komari.ui.theme.ThemeMode
@@ -26,6 +27,11 @@ data class UserPreferences(
     val widgetNames: Boolean = false,
     val hideSensitive: Boolean = true,
     val languageTag: String = "zh",
+    val cpuThresholdPercent: Int = 90,
+    val memThresholdPercent: Int = 92,
+    val dndEnabled: Boolean = true,
+    val dndStartHour: Int = 23,
+    val dndEndHour: Int = 7,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -43,6 +49,11 @@ class UserPreferencesRepository(private val context: Context) {
         val WIDGET_NAMES = booleanPreferencesKey("widget_names")
         val HIDE_SENSITIVE = booleanPreferencesKey("hide_sensitive")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
+        val CPU_THRESHOLD_PERCENT = intPreferencesKey("cpu_threshold_percent")
+        val MEM_THRESHOLD_PERCENT = intPreferencesKey("mem_threshold_percent")
+        val DND_ENABLED = booleanPreferencesKey("dnd_enabled")
+        val DND_START_HOUR = intPreferencesKey("dnd_start_hour")
+        val DND_END_HOUR = intPreferencesKey("dnd_end_hour")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.vigilDataStore.data.map { prefs ->
@@ -59,6 +70,11 @@ class UserPreferencesRepository(private val context: Context) {
             widgetNames = prefs[Keys.WIDGET_NAMES] ?: false,
             hideSensitive = prefs[Keys.HIDE_SENSITIVE] ?: true,
             languageTag = prefs[Keys.LANGUAGE_TAG] ?: "zh",
+            cpuThresholdPercent = (prefs[Keys.CPU_THRESHOLD_PERCENT] ?: 90).coerceIn(50, 99),
+            memThresholdPercent = (prefs[Keys.MEM_THRESHOLD_PERCENT] ?: 92).coerceIn(50, 99),
+            dndEnabled = prefs[Keys.DND_ENABLED] ?: true,
+            dndStartHour = (prefs[Keys.DND_START_HOUR] ?: 23).coerceIn(0, 23),
+            dndEndHour = (prefs[Keys.DND_END_HOUR] ?: 7).coerceIn(0, 23),
         )
     }
 
@@ -103,5 +119,25 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLanguageTag(tag: String) {
         context.vigilDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
+    }
+
+    suspend fun setHideSensitive(enabled: Boolean) {
+        context.vigilDataStore.edit { it[Keys.HIDE_SENSITIVE] = enabled }
+    }
+
+    suspend fun setAlertTuning(
+        cpuPercent: Int,
+        memPercent: Int,
+        dndEnabled: Boolean,
+        dndStartHour: Int,
+        dndEndHour: Int,
+    ) {
+        context.vigilDataStore.edit {
+            it[Keys.CPU_THRESHOLD_PERCENT] = cpuPercent.coerceIn(50, 99)
+            it[Keys.MEM_THRESHOLD_PERCENT] = memPercent.coerceIn(50, 99)
+            it[Keys.DND_ENABLED] = dndEnabled
+            it[Keys.DND_START_HOUR] = dndStartHour.coerceIn(0, 23)
+            it[Keys.DND_END_HOUR] = dndEndHour.coerceIn(0, 23)
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 Vigil 是面向 Komari 1.6.x 的原生 Android 客户端（`dev.vigil.komari`，最低 Android 9）。打开首次连接页的「没有测试面板？先用演示数据体验」，无需账号即可试用值班、线路和流量页。
 
-完整产品企划案见 [docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN.md)。
+完整产品企划案见 [docs/PRODUCT_PLAN.md](docs/PRODUCT_PLAN.md)，最新变更与交接说明见 [docs/HANDOFF.md](docs/HANDOFF.md)。
 
 ## 当前范围（Prototype v0.1.0-alpha）
 
@@ -52,7 +52,9 @@ Vigil 是面向 Komari 1.6.x 的原生 Android 客户端（`dev.vigil.komari`，
 
 ## 仍待实现或实测
 
-SSH 终端和命令片段、节点和 Ping 任务管理、加密备份与扫码迁移、平板多栏布局、远程即时推送仍在规划中。预测误差、连续运行耗电和各厂商通知时延需要真机长期验证。
+节点和 Ping 任务增删改管理、扫码迁移（CameraX + 二维码解码）、远程即时推送（UnifiedPush / ntfy）仍在规划中。真实 Komari 1.6.2 面板 SSH/PTY 端到端联调、预测误差、连续运行耗电和各厂商通知时延需要真机验证。
+
+已完成的基础增强：浅色模式高对比度层级与 Material3 色板完整映射、日夜自适应桌面小组件、含 7 日覆盖条的晚高峰报告 PNG、平板 `NavigationRail` + 双栏时间线布局、节点详情 `7d·本机` 归档视图与「对比 ›」跳转、Duty 分组折叠/排序/搜索/内联静默操作与 SQLite 24h 健康条回填、告警阈值与免打扰时段自定义、电池优化引导、通知隐藏敏感信息开关、口令加密（PBKDF2-HMAC-SHA256 + AES-256-GCM）的文件备份与恢复，以及基于纯 Kotlin VT100/ANSI 缓冲与 Komari 1.6.x 双通道 WebSocket 协议（二进制 I/O + 文本控制帧 + `X-2FA-Code` 握手）的终端与命令片段（Room v4，支持备份/恢复与演示模式本地模拟）。
 
 ## 构建与测试（Windows PowerShell）
 

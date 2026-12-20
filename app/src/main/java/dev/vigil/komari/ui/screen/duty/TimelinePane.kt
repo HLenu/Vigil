@@ -48,6 +48,7 @@ internal fun TimelinePane(
     state: DutyContract.State,
     onEvent: (DutyContract.Event) -> Unit,
     bottomClearance: Dp = 96.dp,
+    embedded: Boolean = false,
     repository: LocalDutyRepository = koinInject(),
     archive: ArchiveDao = koinInject(),
 ) {
@@ -55,7 +56,7 @@ internal fun TimelinePane(
     val colors = VigilThemeTokens.colors
     val english = state.languageTag.startsWith("en")
     val close = { onEvent(DutyContract.Event.SetTimeline(false)) }
-    BackHandler(onBack = close)
+    if (!embedded) BackHandler(onBack = close)
     val now = remember(panel.id, state.lastUpdatedMs / 60_000L) { System.currentTimeMillis() }
     val source = remember(panel.id, if (panel.isDemo) state.events else null) {
         if (panel.isDemo) flowOf(state.events) else repository.observeEvents(panel.id, Int.MAX_VALUE)
@@ -77,8 +78,10 @@ internal fun TimelinePane(
     val types = remember(all, english) { all.map { it.type }.distinct().associateWith { it.label(english) } }
     Column(Modifier.fillMaxSize().padding(horizontal = VigilMetrics.PagePadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            QuietOutlinedButton("‹ " + stringResource(R.string.timeline_close), close)
-            Spacer(Modifier.width(12.dp))
+            if (!embedded) {
+                QuietOutlinedButton("‹ " + stringResource(R.string.timeline_close), close)
+                Spacer(Modifier.width(12.dp))
+            }
             Text(stringResource(R.string.timeline_title), style = VigilTextStyles.BodyStrong, color = colors.ink)
         }
         Text(panel.displayName + " · " + stringResource(R.string.timeline_period), style = VigilTextStyles.Caption,
@@ -165,7 +168,11 @@ private fun <T : Any> FilterMenu(
         contentAlignment = Alignment.CenterStart) {
         Text((selected?.let { choices[it] } ?: label) + " ▾", style = VigilTextStyles.BodyStrong,
             color = VigilThemeTokens.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = VigilThemeTokens.colors.surface,
+        ) {
             DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; onChange(null) })
             choices.forEach { (key, name) ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; onChange(key) })

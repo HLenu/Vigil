@@ -29,6 +29,7 @@ class PanelRepositoryImpl(
     private val authService: KomariAuthService,
     private val rpcService: KomariRpcService,
     private val sessionManager: SessionManager,
+    private val onPanelRemoved: suspend (Long) -> Unit = {},
 ) : PanelRepository {
 
     companion object {
@@ -275,6 +276,12 @@ class PanelRepositoryImpl(
             if (entity != null) sessionManager.removed(entity.id)
             entity
         } ?: return@withContext
+        try {
+            onPanelRemoved(active.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
         if (active.authType == AuthType.PASSWORD.name && active.encryptedCredential.isNotBlank() &&
             active.baseUrl.startsWith("https://", ignoreCase = true) && normalizeUrl(active.baseUrl).isNotBlank()) {
             kotlinx.coroutines.withTimeoutOrNull(3_000L) {

@@ -1,0 +1,10 @@
+<resources>
+    <color name="widget_bg">#161B20</color>
+    <color name="widget_stroke">#2A323B</color>
+    <color name="widget_ink">#ECEFF4</color>
+    <color name="widget_muted">#8C96A3</color>
+    <color name="widget_accent_muted">#8C96A3</color>
+    <color name="widget_accent_ok">#38BDF8</color>
+    <color name="widget_accent_warn">#E5A536</color>
+    <color name="widget_accent_crit">#F0544F</color>
+</resources>

@@ -74,6 +74,11 @@ class ArchiveDatabaseTest {
             assertTrue(archive.intervals(1, "same", 7, 0).first().isEmpty())
             assertEquals(10, archive.intervals(2, "same", 7, 0).first().single().decode()?.attempts)
             assertEquals(1, duty.observeSilences(2).first().size)
+            val snippets = db.snippetDao()
+            val sid = snippets.upsert(CommandSnippetEntity(name = "Disk", command = "df -h", category = "sys"))
+            assertEquals("df -h", snippets.getAll().single().command)
+            snippets.deleteById(sid)
+            assertTrue(snippets.getAll().isEmpty())
         } finally {
             db.close()
             context.deleteDatabase(file)

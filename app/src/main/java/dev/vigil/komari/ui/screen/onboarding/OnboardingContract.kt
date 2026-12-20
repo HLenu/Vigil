@@ -5,6 +5,7 @@ import dev.vigil.komari.core.mvi.UiEvent
 import dev.vigil.komari.core.mvi.UiState
 import dev.vigil.komari.domain.model.AuthType
 import dev.vigil.komari.domain.model.PanelCapabilities
+import dev.vigil.komari.ui.theme.ThemeMode
 
 object OnboardingContract {
 
@@ -28,6 +29,7 @@ object OnboardingContract {
         val alertOfflineMinutes: Int = 3,
         val alertTrafficEnabled: Boolean = true,
         val alertHighLoadEnabled: Boolean = false,
+        val themeMode: ThemeMode = ThemeMode.SYSTEM,
     ) : UiState
 
     sealed interface Event : UiEvent {
@@ -44,10 +46,13 @@ object OnboardingContract {
         data class DisplayNameChanged(val value: String) : Event
         data object SubmitAuth : Event
         data class AlertOfflineToggled(val enabled: Boolean) : Event
+        data class AlertOfflineMinutesChanged(val minutes: Int) : Event
         data class AlertTrafficToggled(val enabled: Boolean) : Event
         data class AlertHighLoadToggled(val enabled: Boolean) : Event
+        data class SetThemeMode(val mode: ThemeMode) : Event
         data class FinishOnboarding(val allowNotifications: Boolean) : Event
         data object BackClicked : Event
+        data object CancelLoading : Event
         data object EnterDemo : Event
     }
 

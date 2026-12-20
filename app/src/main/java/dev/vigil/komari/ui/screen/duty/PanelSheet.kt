@@ -44,6 +44,9 @@ fun PanelSheet(
     if (confirm && panel != null && !state.isDemo) {
         AlertDialog(
             onDismissRequest = { confirm = false },
+            containerColor = colors.surface,
+            titleContentColor = colors.ink,
+            textContentColor = colors.ink,
             title = { Text(stringResource(R.string.sheet_remove_title, panel.displayName)) },
             text = { Text(stringResource(R.string.sheet_remove_detail)) },
             confirmButton = {
@@ -128,8 +131,13 @@ fun PanelSheet(
                 if (!state.preferences.appLock) Rule(stringResource(R.string.widget_names), state.preferences.widgetNames) {
                     onEvent(DutyContract.Event.SetWidgetNames(it))
                 }
+                Rule(stringResource(R.string.privacy_hide_sensitive), state.preferences.hideSensitive) {
+                    onEvent(DutyContract.Event.SetHideSensitive(it))
+                }
                 Spacer(Modifier.height(12.dp))
                 AlertSettings(state.preferences, onEvent)
+                Spacer(Modifier.height(16.dp))
+                BackupSection()
                 Spacer(Modifier.height(16.dp))
             }
 

@@ -8,6 +8,8 @@ import dev.vigil.komari.domain.model.AuthType
 import dev.vigil.komari.domain.repository.PanelAuthResult
 import dev.vigil.komari.domain.repository.PanelRepository
 import dev.vigil.komari.domain.repository.ProbeResult
+import dev.vigil.komari.ui.theme.ThemeMode
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -18,7 +20,14 @@ class OnboardingViewModel(
 ) : MviViewModel<OnboardingContract.State, OnboardingContract.Event, OnboardingContract.Effect>(
     OnboardingContract.State(additional = connectId >= 0, reconnect = connectId > 0, isLoading = connectId > 0)
 ) {
+    private var activeJob: Job? = null
+
     init {
+        viewModelScope.launch {
+            prefsRepository.preferencesFlow.collect { prefs ->
+                setState { copy(themeMode = ThemeMode.fromKey(prefs.themeMode)) }
+            }
+        }
         if (connectId > 0) viewModelScope.launch {
             val panel = panelRepository.observePanels().first().firstOrNull { it.id == connectId }
             if (panel == null) {
@@ -32,6 +41,16 @@ class OnboardingViewModel(
     }
 
     override fun onEvent(event: OnboardingContract.Event) {
+        if (event == OnboardingContract.Event.CancelLoading) {
+            activeJob?.cancel()
+            activeJob = null
+            setState { copy(isLoading = false) }
+            return
+        }
+        if (event is OnboardingContract.Event.SetThemeMode) {
+            viewModelScope.launch { prefsRepository.setThemeMode(event.mode) }
+            return
+        }
         if (currentState.isLoading) return
         when (event) {
             is OnboardingContract.Event.UrlChanged -> changeUrl(event.value)
@@ -71,11 +90,11 @@ class OnboardingViewModel(
             is OnboardingContract.Event.DisplayNameChanged -> setState { copy(displayName = event.value) }
             OnboardingContract.Event.SubmitAuth -> submitAuth()
             is OnboardingContract.Event.AlertOfflineToggled -> setState { copy(alertOfflineEnabled = event.enabled) }
+            is OnboardingContract.Event.AlertOfflineMinutesChanged -> setState { copy(alertOfflineMinutes = event.minutes.coerceIn(1, 60)) }
             is OnboardingContract.Event.AlertTrafficToggled -> setState { copy(alertTrafficEnabled = event.enabled) }
             is OnboardingContract.Event.AlertHighLoadToggled -> setState { copy(alertHighLoadEnabled = event.enabled) }
             is OnboardingContract.Event.FinishOnboarding -> finishOnboarding(event.allowNotifications)
             OnboardingContract.Event.BackClicked -> {
-                if (currentState.step == 4) return finishOnboarding(false)
                 val target = (currentState.step - 1).coerceAtLeast(1)
                 setState { copy(step = target, errorMessage = null) }
             }
@@ -104,7 +123,8 @@ class OnboardingViewModel(
             return
         }
         setState { copy(isLoading = true, errorMessage = null, urlInput = normalized) }
-        viewModelScope.launch {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
             when (val result = panelRepository.probePanel(normalized)) {
                 is ProbeResult.Success -> {
                     val caps = result.capabilities
@@ -146,7 +166,8 @@ class OnboardingViewModel(
         }
 
         setState { copy(isLoading = true, errorMessage = null) }
-        viewModelScope.launch {
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
             val result = try {
                 when (s.selectedAuthType) {
                     AuthType.PASSWORD -> panelRepository.connectPassword(

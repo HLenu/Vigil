@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import dev.vigil.komari.data.local.entity.CommandSnippetEntity
 import dev.vigil.komari.data.local.entity.DerivedEventEntity
 import dev.vigil.komari.data.local.entity.NodeHistoryCacheEntity
 import dev.vigil.komari.data.local.entity.NodeSnapshotCacheEntity
@@ -191,4 +192,22 @@ interface DutyDao {
 
     @Query("DELETE FROM derived_events WHERE panel_id = :panelId")
     suspend fun clearEvents(panelId: Long)
+}
+
+@Dao
+interface SnippetDao {
+    @Query("SELECT * FROM command_snippets ORDER BY sort_order ASC, id ASC")
+    fun observeAll(): Flow<List<CommandSnippetEntity>>
+
+    @Query("SELECT * FROM command_snippets ORDER BY sort_order ASC, id ASC")
+    suspend fun getAll(): List<CommandSnippetEntity>
+
+    @Query("SELECT * FROM command_snippets WHERE name = :name AND command = :command LIMIT 1")
+    suspend fun findByNameAndCommand(name: String, command: String): CommandSnippetEntity?
+
+    @Upsert
+    suspend fun upsert(entity: CommandSnippetEntity): Long
+
+    @Query("DELETE FROM command_snippets WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

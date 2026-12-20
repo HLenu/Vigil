@@ -74,7 +74,9 @@ fun NodeDetailScreen(
     focusStartMs: Long,
     focusEndMs: Long,
     onBack: () -> Unit,
-    viewModel: NodeDetailViewModel = koinViewModel(key = "$nodeUuid:$isDemo:$demoScenarioKey") {
+    onCompareRoute: (taskName: String, nodeUuid: String) -> Unit = { _, _ -> },
+    onOpenTerminal: (nodeUuid: String, nodeName: String, isDemo: Boolean, openSnippets: Boolean) -> Unit = { _, _, _, _ -> },
+    viewModel: NodeDetailViewModel = koinViewModel(key = "$nodeUuid:$isDemo:$demoScenarioKey:$focusStartMs:$focusEndMs") {
         parametersOf(nodeUuid, isDemo, demoScenarioKey, focusStartMs, focusEndMs)
     },
 ) {
@@ -87,6 +89,7 @@ fun NodeDetailScreen(
     val context = LocalContext.current
     val english = state.languageTag.startsWith("en")
     var moreMenuOpen by remember { mutableStateOf(false) }
+    var bottomMoreOpen by remember { mutableStateOf(false) }
     val copiedMsg = stringResource(R.string.detail_ip_copied)
     val node = state.node
     val addresses = listOf("IPv4" to node?.ipv4.orEmpty(), "IPv6" to node?.ipv6.orEmpty())
@@ -95,10 +98,20 @@ fun NodeDetailScreen(
     val s = state.series
     val scrub = state.scrubIndex
 
+    val canOpenTerminal = when {
+        node == null -> false
+        isDemo -> node.isOnline
+        !node.isOnline -> false
+        state.panel?.authType == AuthType.GUEST -> false
+        state.panel?.capabilities?.canTerminal != true -> false
+        else -> true
+    }
     val actionDisabledReason = when {
+        isDemo && node?.isOnline == true -> stringResource(R.string.detail_action_disabled_demo)
         node != null && !node.isOnline -> stringResource(R.string.detail_action_disabled_offline)
         state.panel?.authType == AuthType.GUEST -> stringResource(R.string.detail_action_disabled_guest)
-        else -> stringResource(R.string.detail_action_disabled_proto)
+        state.panel?.capabilities?.canTerminal != true -> stringResource(R.string.term_disabled_not_16x)
+        else -> ""
     }
 
     Column(
@@ -194,8 +207,8 @@ fun NodeDetailScreen(
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp),
-                color = colors.ink,
+                    .height(2.dp),
+                color = colors.accent,
                 trackColor = colors.line,
             )
         }
@@ -227,8 +240,12 @@ fun NodeDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatusDot(
-                            color = if (node.isOnline) colors.inkMuted else colors.crit,
-                            filled = !node.isOnline,
+                            color = when {
+                                !node.hasStatus -> colors.inkMuted
+                                node.isOnline -> colors.accent
+                                else -> colors.crit
+                            },
+                            filled = node.hasStatus,
                         )
                         Text(
                             text = buildString {
@@ -263,10 +280,12 @@ fun NodeDetailScreen(
 
             // Time range chips
             item("ranges") {
-                Row(
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     DetailTimeRange.entries.forEach { range ->
                         QuietChip(
@@ -275,16 +294,22 @@ fun NodeDetailScreen(
                             onClick = { viewModel.onEvent(NodeDetailContract.Event.SelectTimeRange(range)) },
                         )
                     }
-                    Spacer(Modifier.weight(1f))
                     if (scrub != null && scrub in s.timestampsMs.indices) {
                         Text(
                             text = Formatters.clockHm(s.timestampsMs[scrub]),
                             style = VigilTextStyles.MonoSmall,
-                            color = colors.ink,
+                            color = colors.accent,
                         )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                if (state.timeRange == DetailTimeRange.WEEK_LOCAL) {
+                    Text(
+                        text = stringResource(R.string.detail_local_archive_hint),
+                        style = VigilTextStyles.Caption,
+                        color = colors.inkMuted,
+                    )
+                }
                 val range = state.highlightRangeMs
                 if (!state.isLoading && range != null && dev.vigil.komari.domain.model.focusIndex(s.timestampsMs, range) == null) {
                     Text(stringResource(R.string.timeline_hint), color = colors.warn, style = VigilTextStyles.Caption)
@@ -306,6 +331,7 @@ fun NodeDetailScreen(
                     primaryValues = s.cpu,
                     timestampsMs = s.timestampsMs,
                     fixedMax = 100.0,
+                    primaryColor = colors.accent,
                     scrubIndex = scrub,
                     highlightRangeMs = state.highlightRangeMs,
                     onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
@@ -319,6 +345,7 @@ fun NodeDetailScreen(
                     primaryValues = s.mem,
                     timestampsMs = s.timestampsMs,
                     fixedMax = 100.0,
+                    primaryColor = colors.uplink,
                     scrubIndex = scrub,
                     highlightRangeMs = state.highlightRangeMs,
                     onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
@@ -332,6 +359,7 @@ fun NodeDetailScreen(
                     primaryValues = s.disk,
                     timestampsMs = s.timestampsMs,
                     fixedMax = 100.0,
+                    primaryColor = colors.ink,
                     scrubIndex = scrub,
                     highlightRangeMs = state.highlightRangeMs,
                     onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
@@ -348,6 +376,8 @@ fun NodeDetailScreen(
                     secondaryValues = s.netOut,
                     timestampsMs = s.timestampsMs,
                     fixedMax = null,
+                    primaryColor = colors.downlink,
+                    secondaryColor = colors.uplink,
                     scrubIndex = scrub,
                     highlightRangeMs = state.highlightRangeMs,
                     onScrub = { viewModel.onEvent(NodeDetailContract.Event.ScrubChanged(it)) },
@@ -453,7 +483,26 @@ fun NodeDetailScreen(
                         if (route.sampled) {
                             Text(stringResource(R.string.routes_sampled), style = VigilTextStyles.Caption, color = colors.warn)
                         }
-                        Text(route.target, style = VigilTextStyles.BodyStrong, color = colors.ink)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = route.target,
+                                style = VigilTextStyles.BodyStrong,
+                                color = colors.ink,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.detail_compare),
+                                style = VigilTextStyles.SectionLabel,
+                                color = colors.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onCompareRoute(route.target, nodeUuid) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
                         Text(
                             text = route.stats.metricLine(),
                             style = VigilTextStyles.MonoSmall,
@@ -537,29 +586,72 @@ fun NodeDetailScreen(
             ) {
                 QuietOutlinedButton(
                     text = "⌘ ${stringResource(R.string.duty_action_terminal)}",
-                    onClick = {},
-                    enabled = false,
+                    onClick = {
+                        onOpenTerminal(nodeUuid, node?.name ?: nodeUuid.take(8), isDemo, false)
+                    },
+                    enabled = canOpenTerminal,
                     modifier = Modifier.weight(1f),
                 )
                 QuietOutlinedButton(
                     text = "≡ ${stringResource(R.string.detail_snippets)}",
-                    onClick = {},
-                    enabled = false,
+                    onClick = {
+                        onOpenTerminal(nodeUuid, node?.name ?: nodeUuid.take(8), isDemo, true)
+                    },
+                    enabled = canOpenTerminal,
                     modifier = Modifier.weight(1f),
                 )
-                QuietOutlinedButton(
-                    text = "⋯ ${stringResource(R.string.detail_more)}",
-                    onClick = { moreMenuOpen = true },
-                    enabled = true,
-                    modifier = Modifier.weight(1f),
+                Box(modifier = Modifier.weight(1f)) {
+                    QuietOutlinedButton(
+                        text = "⋯ ${stringResource(R.string.detail_more)}",
+                        onClick = { bottomMoreOpen = true },
+                        enabled = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DropdownMenu(
+                        expanded = bottomMoreOpen,
+                        onDismissRequest = { bottomMoreOpen = false },
+                        containerColor = colors.surface,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (state.isSilenced) R.string.duty_action_unsilence else R.string.duty_action_silence)) },
+                            onClick = {
+                                bottomMoreOpen = false
+                                viewModel.onEvent(NodeDetailContract.Event.ToggleSilence)
+                            },
+                        )
+                        for ((label, address) in addresses) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.detail_copy_ip, label)) },
+                                onClick = {
+                                    bottomMoreOpen = false
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    if (cm != null) {
+                                        cm.setPrimaryClip(sensitiveClip(label, address))
+                                        if (android.os.Build.VERSION.SDK_INT < 33) {
+                                            Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (english) "Refresh" else "刷新") },
+                            onClick = {
+                                bottomMoreOpen = false
+                                viewModel.onEvent(NodeDetailContract.Event.Refresh)
+                            },
+                        )
+                    }
+                }
+            }
+            if (actionDisabledReason.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = actionDisabledReason,
+                    style = VigilTextStyles.Caption,
+                    color = colors.inkMuted,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = actionDisabledReason,
-                style = VigilTextStyles.Caption,
-                color = colors.inkMuted,
-            )
         }
     }
 }
@@ -574,7 +666,9 @@ private fun MetricChartRow(
     scrubIndex: Int?,
     highlightRangeMs: LongRange?,
     onScrub: (Int?) -> Unit,
+    primaryColor: androidx.compose.ui.graphics.Color? = null,
     secondaryValues: List<Double?>? = null,
+    secondaryColor: androidx.compose.ui.graphics.Color? = null,
 ) {
     val colors = VigilThemeTokens.colors
     Column(
@@ -605,6 +699,8 @@ private fun MetricChartRow(
             timestampsMs = timestampsMs,
             height = 52.dp,
             fixedMax = fixedMax,
+            primaryColor = primaryColor,
+            secondaryColor = secondaryColor,
             scrubIndex = scrubIndex,
             highlightRangeMs = highlightRangeMs,
             onScrubIndexChange = onScrub,

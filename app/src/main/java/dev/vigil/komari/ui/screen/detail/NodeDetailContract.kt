@@ -13,6 +13,7 @@ enum class DetailTimeRange(val hours: Int, val labelZh: String, val labelEn: Str
     H1(1, "1h", "1h"),
     H6(6, "6h", "6h"),
     H24(24, "24h", "24h"),
+    WEEK_LOCAL(168, "7d·本机", "7d·Local"),
 }
 
 data class AlignedSeries(

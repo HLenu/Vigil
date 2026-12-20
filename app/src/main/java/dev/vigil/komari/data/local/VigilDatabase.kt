@@ -6,6 +6,8 @@ import androidx.room.RoomDatabase
 import dev.vigil.komari.data.local.dao.DutyDao
 import dev.vigil.komari.data.local.dao.MonitorCacheDao
 import dev.vigil.komari.data.local.dao.PanelDao
+import dev.vigil.komari.data.local.dao.SnippetDao
+import dev.vigil.komari.data.local.entity.CommandSnippetEntity
 import dev.vigil.komari.data.local.entity.DerivedEventEntity
 import dev.vigil.komari.data.local.entity.NodeHistoryCacheEntity
 import dev.vigil.komari.data.local.entity.NodeSnapshotCacheEntity
@@ -27,9 +29,14 @@ import dev.vigil.komari.data.local.entity.SilenceEntity
         ArchiveCursor::class,
         SavedAlertState::class,
         PingIntervalRow::class,
+        CommandSnippetEntity::class,
     ],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
     exportSchema = true,
 )
 abstract class VigilDatabase : RoomDatabase() {
@@ -37,4 +44,5 @@ abstract class VigilDatabase : RoomDatabase() {
     abstract fun panelDao(): PanelDao
     abstract fun monitorCacheDao(): MonitorCacheDao
     abstract fun dutyDao(): DutyDao
+    abstract fun snippetDao(): SnippetDao
 }

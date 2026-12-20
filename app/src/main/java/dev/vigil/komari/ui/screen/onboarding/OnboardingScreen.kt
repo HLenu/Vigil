@@ -3,7 +3,10 @@ package dev.vigil.komari.ui.screen.onboarding
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -11,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -39,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +57,13 @@ import dev.vigil.komari.R
 import dev.vigil.komari.domain.model.AuthType
 import dev.vigil.komari.ui.components.HairlineDivider
 import dev.vigil.komari.ui.components.QuietBanner
+import dev.vigil.komari.ui.components.QuietChip
 import dev.vigil.komari.ui.components.QuietOutlinedButton
 import dev.vigil.komari.ui.components.QuietPrimaryButton
 import dev.vigil.komari.ui.components.SectionHeader
+import dev.vigil.komari.ui.components.quietCheckboxColors
+import dev.vigil.komari.ui.components.quietTextFieldColors
+import dev.vigil.komari.ui.theme.ThemeMode
 import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
@@ -75,7 +83,8 @@ fun OnboardingScreen(
     val colors = VigilThemeTokens.colors
 
     BackHandler(enabled = state.step > 1 || state.isLoading) {
-        if (!state.isLoading) viewModel.onEvent(OnboardingContract.Event.BackClicked)
+        if (state.isLoading) viewModel.onEvent(OnboardingContract.Event.CancelLoading)
+        else viewModel.onEvent(OnboardingContract.Event.BackClicked)
     }
     LaunchedEffect(Unit) {
         if (connectId > 0) return@LaunchedEffect
@@ -83,7 +92,10 @@ fun OnboardingScreen(
         val clipText = runCatching {
             clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
         }.getOrNull()
-        if (!clipText.isNullOrBlank() && clipText.startsWith("https://", true)) {
+        val looksLikeUrlOrHost = !clipText.isNullOrBlank() &&
+            !clipText.any { it.isWhitespace() } &&
+            (clipText.startsWith("https://", true) || ('.' in clipText && "://" !in clipText && !clipText.contains('@')))
+        if (looksLikeUrlOrHost) {
             viewModel.onEvent(OnboardingContract.Event.ClipboardDetected(clipText))
         }
     }
@@ -114,13 +126,28 @@ fun OnboardingScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = stringResource(R.string.app_name),
                 style = VigilTextStyles.MonoStrong,
                 color = colors.inkMuted,
+                modifier = Modifier.weight(1f),
             )
+            if (state.step == 1) {
+                val nextTheme = ThemeMode.entries[(state.themeMode.ordinal + 1) % ThemeMode.entries.size]
+                val themeLabelRes = when (state.themeMode) {
+                    ThemeMode.SYSTEM -> R.string.theme_system
+                    ThemeMode.LIGHT -> R.string.theme_light
+                    ThemeMode.DARK -> R.string.theme_dark
+                    ThemeMode.OLED -> R.string.theme_oled
+                }
+                QuietChip(
+                    label = stringResource(themeLabelRes),
+                    selected = false,
+                    onClick = { viewModel.onEvent(OnboardingContract.Event.SetThemeMode(nextTheme)) },
+                )
+            }
             Text(
                 text = stringResource(if (state.additional) R.string.sheet_step_hint else R.string.onboard_step_hint, state.step),
                 style = VigilTextStyles.MonoSmall,
@@ -178,7 +205,7 @@ fun OnboardingScreen(
             if (state.additional && state.step == 1) {
                 QuietOutlinedButton(stringResource(R.string.traffic_cancel), cancel, enabled = !state.isLoading)
             }
-            if (state.step in 2..3) {
+            if (state.step in 2..4) {
                 QuietOutlinedButton(
                     text = stringResource(R.string.onboard_back),
                     onClick = { viewModel.onEvent(OnboardingContract.Event.BackClicked) },
@@ -490,12 +517,18 @@ private fun StepLogin(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepAlerts(
     state: OnboardingContract.State,
     onEvent: (OnboardingContract.Event) -> Unit,
 ) {
     val colors = VigilThemeTokens.colors
+    val context = LocalContext.current
+    val power = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
+    val ignoringBattery = remember(power, context) {
+        power?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
     Text(
         text = stringResource(R.string.onboard_alert_title),
         style = VigilTextStyles.StatusHeadline,
@@ -508,6 +541,27 @@ private fun StepAlerts(
         checked = state.alertOfflineEnabled,
         onCheckedChange = { onEvent(OnboardingContract.Event.AlertOfflineToggled(it)) },
     )
+    if (state.alertOfflineEnabled) {
+        Text(
+            text = stringResource(R.string.onboard_offline_minutes),
+            style = VigilTextStyles.Caption,
+            color = colors.inkMuted,
+            modifier = Modifier.padding(start = 42.dp, bottom = 6.dp),
+        )
+        FlowRow(
+            modifier = Modifier.padding(start = 42.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(1, 3, 5, 15).forEach { minutes ->
+                QuietChip(
+                    label = "$minutes",
+                    selected = state.alertOfflineMinutes == minutes,
+                    onClick = { onEvent(OnboardingContract.Event.AlertOfflineMinutesChanged(minutes)) },
+                )
+            }
+        }
+    }
     HairlineDivider()
     CheckRow(
         label = stringResource(R.string.onboard_alert_traffic),
@@ -528,9 +582,21 @@ private fun StepAlerts(
     )
     Spacer(Modifier.height(20.dp))
     QuietBanner(
-        text = stringResource(R.string.onboard_alert_bg_warn),
-        accentColor = colors.warn,
-        tintColor = colors.warnTint,
+        text = if (ignoringBattery) {
+            stringResource(R.string.onboard_battery_ok)
+        } else {
+            stringResource(R.string.onboard_alert_bg_warn)
+        },
+        accentColor = if (ignoringBattery) colors.accent else colors.warn,
+        tintColor = if (ignoringBattery) colors.accentTint else colors.warnTint,
+        actionLabel = if (ignoringBattery) null else stringResource(R.string.onboard_battery_action),
+        onAction = if (ignoringBattery) null else {
+            {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+        },
     )
 }
 
@@ -607,11 +673,7 @@ private fun CheckRow(
         Checkbox(
             checked = checked,
             onCheckedChange = null,
-            colors = CheckboxDefaults.colors(
-                checkedColor = colors.ink,
-                uncheckedColor = colors.inkMuted,
-                checkmarkColor = colors.bg,
-            ),
+            colors = quietCheckboxColors(),
         )
         Spacer(Modifier.width(10.dp))
         Text(
@@ -621,14 +683,3 @@ private fun CheckRow(
         )
     }
 }
-
-@Composable
-private fun quietTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = VigilThemeTokens.colors.ink,
-    unfocusedBorderColor = VigilThemeTokens.colors.line,
-    focusedLabelColor = VigilThemeTokens.colors.ink,
-    unfocusedLabelColor = VigilThemeTokens.colors.inkMuted,
-    cursorColor = VigilThemeTokens.colors.ink,
-    focusedContainerColor = VigilThemeTokens.colors.surface,
-    unfocusedContainerColor = VigilThemeTokens.colors.surface,
-)

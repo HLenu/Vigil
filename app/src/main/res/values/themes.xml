@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.Vigil" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">#F3F5F7</item>
+        <item name="android:windowBackground">#E6EBF2</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

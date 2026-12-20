@@ -151,13 +151,13 @@ internal fun widgetViews(context: Context, model: WidgetContent, wide: Boolean):
     val open = PendingIntent.getActivity(context, 0, intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     views.setOnClickPendingIntent(R.id.widget_open, open)
-    val accent = when (model.tone) {
-        WidgetTone.MUTED -> 0xffbdc2c9
-        WidgetTone.OK -> 0xffc4e8cd
-        WidgetTone.WARNING -> 0xffffcf83
-        WidgetTone.CRITICAL -> 0xffff8e78
-    }.toInt()
-    views.setTextColor(R.id.widget_value, accent)
+    val accentRes = when (model.tone) {
+        WidgetTone.MUTED -> R.color.widget_accent_muted
+        WidgetTone.OK -> R.color.widget_accent_ok
+        WidgetTone.WARNING -> R.color.widget_accent_warn
+        WidgetTone.CRITICAL -> R.color.widget_accent_crit
+    }
+    views.setTextColor(R.id.widget_value, androidx.core.content.ContextCompat.getColor(context, accentRes))
     views.setTextViewText(R.id.widget_value, if (wide) model.title else model.count)
     views.setTextViewText(R.id.widget_time, if (wide) model.detail else model.time)
     if (wide) {

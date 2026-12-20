@@ -5,15 +5,20 @@ import dev.vigil.komari.domain.model.PanelInstance
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import dev.vigil.komari.core.mvi.MviViewModel
+import dev.vigil.komari.data.local.ArchiveDao
 import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import dev.vigil.komari.domain.model.DemoFixtures
 import dev.vigil.komari.domain.model.DemoScenario
 import dev.vigil.komari.domain.model.EventDerivation
+import dev.vigil.komari.domain.model.HOUR_MS
 import dev.vigil.komari.domain.model.LoadRecord
+import dev.vigil.komari.domain.model.NetworkBucket
 import dev.vigil.komari.domain.model.Node
 import dev.vigil.komari.domain.model.PingHistory
 import dev.vigil.komari.domain.model.PingRecord
+import dev.vigil.komari.domain.model.PingSummary
 import dev.vigil.komari.domain.model.PingTask
+import dev.vigil.komari.domain.model.RouteSummary
 import dev.vigil.komari.domain.model.summaries
 import dev.vigil.komari.domain.model.focusIndex
 import dev.vigil.komari.domain.repository.LocalDutyRepository
@@ -36,6 +41,7 @@ class NodeDetailViewModel(
     private val nodeRepository: NodeRepository,
     private val dutyRepository: LocalDutyRepository,
     private val prefsRepository: UserPreferencesRepository,
+    private val archiveDao: ArchiveDao,
 ) : MviViewModel<NodeDetailContract.State, NodeDetailContract.Event, NodeDetailContract.Effect>(
     NodeDetailContract.State()
 ) {
@@ -98,9 +104,14 @@ class NodeDetailViewModel(
                 val panel = DemoFixtures.demoPanel(now)
                 val node = DemoFixtures.nodesFor(demoScenario, now)
                     .firstOrNull { it.uuid == nodeUuid }
-                val effectiveHours = if (range == DetailTimeRange.LIVE) 1 else range.hours
-                val loadRecs = DemoFixtures.loadRecordsFor(nodeUuid, effectiveHours, now)
-                val (tasks, pingRecs) = DemoFixtures.pingDataFor(nodeUuid, if (range == DetailTimeRange.LIVE) 6 else range.hours, now, demoScenario)
+                val demoHours = when (range) {
+                    DetailTimeRange.LIVE -> 1
+                    DetailTimeRange.WEEK_LOCAL -> 24
+                    else -> range.hours
+                }
+                val pingHours = if (range == DetailTimeRange.LIVE) 6 else demoHours
+                val loadRecs = DemoFixtures.loadRecordsFor(nodeUuid, demoHours, now)
+                val (tasks, pingRecs) = DemoFixtures.pingDataFor(nodeUuid, pingHours, now, demoScenario)
                 val events = node?.let {
                     EventDerivation.deriveFromHistory(panel.id, it, loadRecs, pingRecs, now, english)
                 }.orEmpty()
@@ -111,7 +122,7 @@ class NodeDetailViewModel(
                         node = node,
                         series = demoSeries,
                         scrubIndex = focusIndex(demoSeries.timestampsMs, highlightRangeMs),
-                        routes = PingHistory(tasks, pingRecs).summaries(now, if (range == DetailTimeRange.LIVE) 6 else range.hours),
+                        routes = PingHistory(tasks, pingRecs).summaries(now, pingHours),
                         events = events,
                         isLoading = false,
                         fromCache = false,
@@ -148,6 +159,91 @@ class NodeDetailViewModel(
             val pingTasks: List<PingTask>
             val fromCache: Boolean
             val updatedAtMs: Long
+
+            if (range == DetailTimeRange.WEEK_LOCAL) {
+                val startHour = now / HOUR_MS * HOUR_MS - 167 * HOUR_MS
+                val (aligned, routes, derived) = withContext(Dispatchers.Default) {
+                    val loads = archiveDao.loads(panel.id, startHour)
+                        .filter { it.uuid == nodeUuid }
+                        .associateBy { it.hour }
+                    val ts = ArrayList<Long>(168)
+                    val cpu = ArrayList<Double?>(168)
+                    val mem = ArrayList<Double?>(168)
+                    val disk = ArrayList<Double?>(168)
+                    val emptyDoubles = List<Double?>(168) { null }
+                    val emptyInts = List<Int?>(168) { null }
+                    for (i in 0 until 168) {
+                        val h = startHour + i * HOUR_MS
+                        ts += h
+                        val row = loads[h]
+                        cpu += row?.cpuMax
+                        mem += row?.memoryMax
+                        disk += row?.diskMax
+                    }
+                    val pingsByTask = archiveDao.pings(panel.id, nodeUuid, startHour).groupBy { it.taskId }
+                    val routeList = pingsByTask.entries.sortedBy { it.key }.map { (taskId, rows) ->
+                        val byHour = rows.associateBy { it.hour }
+                        val buckets = List(168) { i ->
+                            val h = startHour + i * HOUR_MS
+                            val r = byHour[h]
+                            if (r == null) {
+                                NetworkBucket(h, h + HOUR_MS, -1.0, -1.0, -1.0, -1.0, 0.0, 0, 0)
+                            } else {
+                                val fail = (r.samples * r.loss / 100.0).toInt().coerceIn(0, r.samples)
+                                val p50 = r.p50 ?: -1.0
+                                NetworkBucket(
+                                    startEpochMs = h,
+                                    endEpochMs = h + HOUR_MS,
+                                    avgMs = p50,
+                                    p10Ms = p50,
+                                    p50Ms = p50,
+                                    p90Ms = r.p90 ?: p50,
+                                    lossRate = r.loss,
+                                    sampleCount = r.samples,
+                                    failCount = fail,
+                                )
+                            }
+                        }
+                        val validP50 = rows.mapNotNull { it.p50 }
+                        val validP95 = rows.mapNotNull { it.p95 }
+                        val totalSamples = rows.sumOf { it.samples }
+                        val weightedLoss = if (totalSamples > 0) rows.sumOf { it.loss * it.samples } / totalSamples else null
+                        RouteSummary(
+                            taskId = taskId,
+                            target = node?.latestPings?.firstOrNull { it.taskKey == taskId.toString() }?.name ?: "#$taskId",
+                            type = "",
+                            interval = 0,
+                            sampled = rows.any { it.sampled },
+                            stats = PingSummary(
+                                p50 = validP50.takeIf { it.isNotEmpty() }?.average(),
+                                p95 = validP95.takeIf { it.isNotEmpty() }?.maxOrNull(),
+                                lossPercent = weightedLoss,
+                                attempts = totalSamples,
+                                buckets = buckets,
+                            ),
+                        )
+                    }
+                    val archivedEvents = dutyRepository.observeEvents(panel.id, 100).first()
+                        .filter { it.nodeUuid == nodeUuid && it.startMs >= startHour }
+                    Triple(
+                        AlignedSeries(ts, cpu, mem, disk, emptyDoubles, emptyDoubles, emptyDoubles, emptyDoubles, emptyInts),
+                        routeList,
+                        archivedEvents,
+                    )
+                }
+                setState {
+                    copy(
+                        series = aligned,
+                        scrubIndex = focusIndex(aligned.timestampsMs, highlightRangeMs),
+                        routes = routes,
+                        events = derived,
+                        isLoading = false,
+                        fromCache = false,
+                        updatedAtMs = now,
+                    )
+                }
+                return@launch
+            }
 
             if (range == DetailTimeRange.LIVE) {
                 loadRecs = nodeRepository.loadRecentSeries(panel, nodeUuid)

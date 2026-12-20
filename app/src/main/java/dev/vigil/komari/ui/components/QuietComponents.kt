@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +34,11 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -229,7 +233,8 @@ fun VigilSurfaceCard(
     val resolvedBorder = when {
         accentBorder != null -> BorderStroke(VigilMetrics.Hairline, accentBorder)
         colors.isOled -> BorderStroke(0.6.dp, colors.line)
-        else -> null
+        !colors.isDark -> BorderStroke(VigilMetrics.Hairline, colors.line)
+        else -> BorderStroke(0.5.dp, colors.line.copy(alpha = 0.7f))
     }
     val clickMod = if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier
     Surface(
@@ -238,7 +243,7 @@ fun VigilSurfaceCard(
         color = backgroundColor ?: colors.surface,
         border = resolvedBorder,
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = if (!colors.isDark) 1.5.dp else 0.dp,
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
@@ -308,45 +313,56 @@ fun VigilLargeHeader(
             modifier = Modifier.padding(top = 4.dp),
         ) {
             if (showTerminalButton && onTerminalClick != null) {
-                Box(
+                Surface(
                     modifier = Modifier
                         .size(38.dp)
+                        .testTag("header-terminal-button")
                         .clip(CircleShape)
-                        .background(colors.surfaceRaised)
                         .clickable(onClick = onTerminalClick),
-                    contentAlignment = Alignment.Center,
+                    shape = CircleShape,
+                    color = if (colors.isDark) colors.surfaceRaised else colors.surface,
+                    border = BorderStroke(VigilMetrics.Hairline, colors.line),
+                    shadowElevation = if (colors.isDark) 0.dp else 1.dp,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = "Terminal",
-                        tint = colors.inkMuted,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = "Terminal",
+                            tint = colors.inkMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-            Row(
+            Surface(
                 modifier = Modifier
                     .heightIn(min = 38.dp)
                     .clip(CircleShape)
-                    .background(colors.surfaceRaised)
-                    .clickable(onClick = onOpenPanel)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .clickable(onClick = onOpenPanel),
+                shape = CircleShape,
+                color = if (colors.isDark) colors.surfaceRaised else colors.surface,
+                border = BorderStroke(VigilMetrics.Hairline, colors.line),
+                shadowElevation = if (colors.isDark) 0.dp else 1.dp,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = panelLabel,
-                    style = VigilTextStyles.Caption.copy(fontWeight = FontWeight.Medium),
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = panelLabel,
+                        style = VigilTextStyles.Caption.copy(fontWeight = FontWeight.Medium),
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -374,9 +390,9 @@ fun FloatingPillTabBar(
             .widthIn(max = 420.dp)
             .fillMaxWidth(),
         shape = shape,
-        color = colors.surfaceRaised,
+        color = if (colors.isDark) colors.surfaceRaised else colors.surface,
         border = BorderStroke(VigilMetrics.Hairline, colors.line),
-        shadowElevation = if (colors.isOled) 0.dp else 4.dp,
+        shadowElevation = if (colors.isOled) 0.dp else if (colors.isDark) 4.dp else 6.dp,
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -397,6 +413,11 @@ fun FloatingPillTabBar(
                         .heightIn(min = VigilMetrics.TouchMin)
                         .clip(RoundedCornerShape(22.dp))
                         .background(pillColor)
+                        .then(
+                            if (selected && !colors.isDark) {
+                                Modifier.border(0.75.dp, colors.accent.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
+                            } else Modifier
+                        )
                         .clickable(role = Role.Tab) { onSelect(idx) }
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -452,19 +473,18 @@ fun QuietChip(
     val bg = when {
         !enabled -> Color.Transparent
         selected -> colors.accentTint
-        else -> colors.surfaceRaised
+        else -> colors.surfaceTonal
     }
     val fg = when {
-        !enabled -> colors.inkMuted.copy(alpha = 0.55f)
+        !enabled -> colors.inkMuted.copy(alpha = 0.72f)
         selected -> colors.accent
-        else -> colors.inkMuted
+        else -> if (colors.isDark) colors.inkMuted else colors.ink
     }
-    val border = if (selected && enabled) {
-        BorderStroke(VigilMetrics.Hairline, colors.accent.copy(alpha = 0.45f))
-    } else if (colors.isOled) {
-        BorderStroke(0.5.dp, colors.line)
-    } else {
-        null
+    val border = when {
+        selected && enabled -> BorderStroke(VigilMetrics.Hairline, colors.accent.copy(alpha = if (colors.isDark) 0.45f else 0.5f))
+        !colors.isDark && enabled -> BorderStroke(0.75.dp, colors.line)
+        colors.isOled -> BorderStroke(0.5.dp, colors.line)
+        else -> null
     }
     Surface(
         modifier = modifier
@@ -510,11 +530,17 @@ fun QuietBanner(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val colors = VigilThemeTokens.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
             .background(tintColor)
+            .then(
+                if (!colors.isDark) {
+                    Modifier.border(0.75.dp, accentColor.copy(alpha = 0.24f), RoundedCornerShape(VigilMetrics.CornerRadius))
+                } else Modifier
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -538,3 +564,25 @@ fun QuietBanner(
         }
     }
 }
+
+@Composable
+fun quietTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = VigilThemeTokens.colors.ink,
+    unfocusedTextColor = VigilThemeTokens.colors.ink,
+    focusedBorderColor = VigilThemeTokens.colors.accent,
+    unfocusedBorderColor = VigilThemeTokens.colors.line,
+    focusedLabelColor = VigilThemeTokens.colors.accent,
+    unfocusedLabelColor = VigilThemeTokens.colors.inkMuted,
+    focusedPlaceholderColor = VigilThemeTokens.colors.inkMuted,
+    unfocusedPlaceholderColor = VigilThemeTokens.colors.inkMuted,
+    cursorColor = VigilThemeTokens.colors.accent,
+    focusedContainerColor = VigilThemeTokens.colors.surface,
+    unfocusedContainerColor = VigilThemeTokens.colors.surface,
+)
+
+@Composable
+fun quietCheckboxColors() = CheckboxDefaults.colors(
+    checkedColor = VigilThemeTokens.colors.accent,
+    uncheckedColor = VigilThemeTokens.colors.inkMuted,
+    checkmarkColor = VigilThemeTokens.colors.onAccent,
+)

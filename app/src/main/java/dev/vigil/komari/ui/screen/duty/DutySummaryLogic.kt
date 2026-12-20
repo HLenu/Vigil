@@ -88,7 +88,7 @@ object DutySummaryLogic {
                     }
                 }
                 primaryBadPing != null -> {
-                    val lossStr = String.format("%.1f%%", primaryBadPing.loss)
+                    val lossStr = String.format(java.util.Locale.US, "%.1f%%", primaryBadPing.loss)
                     if (english) "${primary.node.name} · ${primaryBadPing.name} latest loss $lossStr"
                     else "${primary.node.name} · ${primaryBadPing.name} 最新丢包 $lossStr"
                 }
@@ -100,7 +100,7 @@ object DutySummaryLogic {
 
             val subParts = mutableListOf<String>()
             if (routeAnomaly != null && routeAnomaly.node.uuid != primary.node.uuid && badPing != null) {
-                val lossStr = String.format("%.1f%%", badPing.loss)
+                val lossStr = String.format(java.util.Locale.US, "%.1f%%", badPing.loss)
                 subParts += if (english) "${routeAnomaly.node.name} · ${badPing.name} latest loss $lossStr"
                 else "${routeAnomaly.node.name} · ${badPing.name} 最新丢包 $lossStr"
             } else {

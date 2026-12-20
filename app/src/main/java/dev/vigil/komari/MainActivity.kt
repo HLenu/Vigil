@@ -2,6 +2,7 @@ package dev.vigil.komari
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.core.graphics.drawable.toDrawable
 import android.view.WindowManager
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +39,10 @@ import dev.vigil.komari.ui.navigation.VigilRoute
 import dev.vigil.komari.ui.screen.detail.NodeDetailScreen
 import dev.vigil.komari.ui.screen.duty.DutyScreen
 import dev.vigil.komari.ui.screen.onboarding.OnboardingScreen
+import dev.vigil.komari.ui.screen.terminal.TerminalScreen
+import dev.vigil.komari.ui.theme.DarkVigilColors
+import dev.vigil.komari.ui.theme.LightVigilColors
+import dev.vigil.komari.ui.theme.OledVigilColors
 import dev.vigil.komari.ui.theme.ThemeMode
 import dev.vigil.komari.ui.theme.VigilTheme
 import org.koin.android.ext.android.inject
@@ -90,10 +96,17 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.DARK, ThemeMode.OLED -> true
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
+            val windowBgArgb = when (themeMode) {
+                ThemeMode.LIGHT -> LightVigilColors.bg.toArgb()
+                ThemeMode.DARK -> DarkVigilColors.bg.toArgb()
+                ThemeMode.OLED -> OledVigilColors.bg.toArgb()
+                ThemeMode.SYSTEM -> if (isDark) DarkVigilColors.bg.toArgb() else LightVigilColors.bg.toArgb()
+            }
             val view = LocalView.current
             SideEffect {
                 if (prefs.appLock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                window.setBackgroundDrawable(windowBgArgb.toDrawable())
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
@@ -114,7 +127,8 @@ class MainActivity : AppCompatActivity() {
             VigilTheme(themeMode = themeMode) {
                 if (!startResolved) return@VigilTheme
                 val navController = rememberNavController()
-                if (prefs.appLock && !gate.granted) {
+                val unlocked = !prefs.appLock || gate.granted
+                if (!unlocked) {
                     LockScreen(gate) { devicePrompt.request(GateAction.UNLOCK) }
                     return@VigilTheme
                 }
@@ -129,11 +143,12 @@ class MainActivity : AppCompatActivity() {
                     navController.navigate(VigilRoute.DutyHome()) { popUpTo(0) { inclusive = true } }
                     if (uuid != null) navController.navigate(VigilRoute.NodeDetail(nodeUuid = uuid))
                 }
-                LaunchedEffect(openWidget) {
+                LaunchedEffect(openWidget, unlocked, startResolved) {
                     if (openWidget && startIsDuty && !startIsDemo) replaceHome()
                     openWidget = false
                 }
-                LaunchedEffect(pendingEvent) {
+                LaunchedEffect(pendingEvent, unlocked, startResolved) {
+                    if (!unlocked || !startResolved) return@LaunchedEffect
                     val eventId = pendingEvent ?: return@LaunchedEffect
                     // The launcher is exported. Only a persisted random notification ID
                     // may select another panel. Never use an incoming node name or URL.
@@ -186,10 +201,17 @@ class MainActivity : AppCompatActivity() {
                     composable<VigilRoute.DutyHome> { entry ->
                         val route = entry.toRoute<VigilRoute.DutyHome>()
                         val timeline by entry.savedStateHandle.getStateFlow("timeline", false).collectAsStateWithLifecycle()
+                        val routeJumpTask by entry.savedStateHandle.getStateFlow<String?>("routeJumpTask", null).collectAsStateWithLifecycle()
+                        val routeJumpNode by entry.savedStateHandle.getStateFlow<String?>("routeJumpNode", null).collectAsStateWithLifecycle()
                         DutyScreen(
                             demoMode = route.demoMode,
                             openTimeline = timeline,
                             onTimelineOpened = { entry.savedStateHandle["timeline"] = false },
+                            routeJump = routeJumpTask?.let { it to routeJumpNode },
+                            onRouteJumpConsumed = {
+                                entry.savedStateHandle["routeJumpTask"] = null
+                                entry.savedStateHandle["routeJumpNode"] = null
+                            },
                             onOpenDetail = { uuid, isDemo, demoScenario, focusStartMs, focusEndMs ->
                                 navController.navigate(
                                     VigilRoute.NodeDetail(
@@ -203,6 +225,16 @@ class MainActivity : AppCompatActivity() {
                             },
                             onConnectPanel = { navController.navigate(VigilRoute.ConnectPanel(it)) },
                             onReplaceHome = { replaceHome(it) },
+                            onOpenTerminal = { uuid, name, demo, openSnippets ->
+                                navController.navigate(
+                                    VigilRoute.Terminal(
+                                        nodeUuid = uuid,
+                                        nodeName = name,
+                                        isDemo = demo,
+                                        openSnippets = openSnippets,
+                                    )
+                                )
+                            },
                             onNavigateOnboarding = {
                                 startIsDuty = false
                                 startIsDemo = false
@@ -220,6 +252,31 @@ class MainActivity : AppCompatActivity() {
                             demoScenarioKey = route.demoScenario,
                             focusStartMs = route.focusStartMs,
                             focusEndMs = route.focusEndMs,
+                            onBack = { navController.popBackStack() },
+                            onCompareRoute = { taskName, uuid ->
+                                navController.previousBackStackEntry?.savedStateHandle?.set("routeJumpTask", taskName)
+                                navController.previousBackStackEntry?.savedStateHandle?.set("routeJumpNode", uuid)
+                                navController.popBackStack()
+                            },
+                            onOpenTerminal = { uuid, name, demo, openSnippets ->
+                                navController.navigate(
+                                    VigilRoute.Terminal(
+                                        nodeUuid = uuid,
+                                        nodeName = name,
+                                        isDemo = demo,
+                                        openSnippets = openSnippets,
+                                    )
+                                )
+                            },
+                        )
+                    }
+                    composable<VigilRoute.Terminal> { entry ->
+                        val route = entry.toRoute<VigilRoute.Terminal>()
+                        TerminalScreen(
+                            nodeUuid = route.nodeUuid,
+                            nodeName = route.nodeName,
+                            isDemo = route.isDemo,
+                            openSnippetsInitially = route.openSnippets,
                             onBack = { navController.popBackStack() },
                         )
                     }

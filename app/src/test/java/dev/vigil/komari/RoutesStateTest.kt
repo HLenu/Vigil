@@ -8,6 +8,11 @@ import dev.vigil.komari.domain.model.*
 import dev.vigil.komari.ui.components.HealthBucketState
 import dev.vigil.komari.ui.components.bandPoints
 import dev.vigil.komari.ui.components.healthStates
+import dev.vigil.komari.data.local.HourlyLoad
+import dev.vigil.komari.data.local.HourlyPing
+import dev.vigil.komari.domain.model.DerivedEvent
+import dev.vigil.komari.domain.model.EventSeverity
+import dev.vigil.komari.domain.model.EventType
 import dev.vigil.komari.ui.screen.duty.ObservedHealth
 import dev.vigil.komari.ui.screen.routes.RoutesRequest
 import dev.vigil.komari.ui.screen.routes.RoutesState
@@ -79,5 +84,41 @@ class RoutesStateTest {
         assertEquals(HealthBucketState.NO_DATA, after[22])
         assertEquals(HealthBucketState.NORMAL, after[23])
         assertTrue(tracker.snapshot(now + 26 * hour, null).all { it == HealthBucketState.NO_DATA })
+    }
+
+    @Test fun healthBarBackfillsFromArchiveAndPreservesWorstState() {
+        val tracker = ObservedHealth()
+        val hour = 3_600_000L
+        val currentHour = now / hour * hour
+        val h2 = currentHour - 2 * hour
+        val h5 = currentHour - 5 * hour
+        val h8 = currentHour - 8 * hour
+
+        val loads = listOf(
+            HourlyLoad(1, "n1", h8, 25.0, 40.0, 20.0, 10, h8, h8 + 1000, 0, 0, 0, 0, 0, 0),
+            HourlyLoad(1, "n1", h5, 93.0, 40.0, 20.0, 10, h5, h5 + 1000, 0, 0, 0, 0, 0, 0),
+            HourlyLoad(1, "n1", currentHour, 10.0, 20.0, 10.0, 1, currentHour, currentHour + 1000, 0, 0, 0, 0, 0, 0),
+        )
+        val pings = listOf(
+            HourlyPing(1, "n1", 1, h8, 20.0, 30.0, 35.0, 0.0, 4, false),
+            HourlyPing(1, "n1", 1, h2, 20.0, 30.0, 35.0, 12.5, 4, false),
+        )
+        val events = listOf(
+            DerivedEvent("e1", 1, "n1", "n1", EventType.SILENCED, EventSeverity.MAINTENANCE, "", "", h8, h8 + 1000),
+            DerivedEvent("e2", 1, "n1", "n1", EventType.OFFLINE, EventSeverity.CRIT, "", "", h5, h5 + 1000),
+        )
+
+        val bars = tracker.mergeArchive(now, loads, pings, events)
+        assertEquals(HealthBucketState.NORMAL, bars[23 - 8])
+        assertEquals(HealthBucketState.CRIT, bars[23 - 5])
+        assertEquals(HealthBucketState.CRIT, bars[23 - 2])
+        assertEquals(HealthBucketState.NO_DATA, bars[23 - 1])
+        assertEquals(HealthBucketState.NORMAL, bars[23])
+        // Merging a later NORMAL live sample must not overwrite archived CRIT.
+        assertEquals(HealthBucketState.CRIT, tracker.mergeArchive(now, listOf(
+            HourlyLoad(1, "n1", h2, 5.0, 10.0, 10.0, 1, h2, h2 + 1000, 0, 0, 0, 0, 0, 0),
+        ), emptyList(), emptyList())[23 - 2])
+        tracker.clear()
+        assertTrue(tracker.snapshot(now, null).all { it == HealthBucketState.NO_DATA })
     }
 }

@@ -166,12 +166,12 @@ fun RoutesPane(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     QuietChip(
-                        label = "近 6h",
+                        label = stringResource(R.string.routes_window_6h),
                         selected = state.windowHours == 6,
                         onClick = { viewModel.setWindowHours(6) },
                     )
                     QuietChip(
-                        label = "近 24h",
+                        label = stringResource(R.string.routes_window_24h),
                         selected = state.windowHours == 24,
                         onClick = { viewModel.setWindowHours(24) },
                     )
@@ -232,7 +232,7 @@ fun RoutesPane(
                             Verdict(picks[0], picks[1], state.single)
                         } else {
                             Text(
-                                text = "同尺度近 ${state.windowHours}h 对照 · 切到近 24h 查看完整覆盖度结论",
+                                text = stringResource(R.string.routes_window_6h_hint, state.windowHours),
                                 color = colors.inkMuted,
                                 style = VigilTextStyles.Caption,
                             )
@@ -247,8 +247,8 @@ fun RoutesPane(
                                 style = VigilTextStyles.Caption,
                                 color = colors.inkMuted,
                             )
-                            Text("▍丢包", style = VigilTextStyles.Caption, color = colors.crit)
-                            Text("▨ 缺测", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                            Text(stringResource(R.string.routes_legend_loss), style = VigilTextStyles.Caption, color = colors.crit)
+                            Text(stringResource(R.string.routes_legend_gap), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         }
                     }
                 }
@@ -263,8 +263,8 @@ fun RoutesPane(
                             style = VigilTextStyles.Caption,
                             color = colors.inkMuted,
                         )
-                        Text("▍丢包", style = VigilTextStyles.Caption, color = colors.crit)
-                        Text("▨ 缺测", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.routes_legend_loss), style = VigilTextStyles.Caption, color = colors.crit)
+                        Text(stringResource(R.string.routes_legend_gap), style = VigilTextStyles.Caption, color = colors.inkMuted)
                     }
                 }
             }
@@ -430,7 +430,7 @@ private fun RoutePlotCard(
                 )
             }
             Column {
-                Text("丢包率", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                Text(stringResource(R.string.routes_loss_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                 Text(
                     text = "${row.stats.lossPercent.asMetric()}%",
                     style = VigilTextStyles.MonoStrong.copy(fontWeight = FontWeight.SemiBold),

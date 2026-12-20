@@ -20,6 +20,13 @@ enum class DutyTab {
     TRAFFIC,
 }
 
+enum class DutySortMode {
+    DEFAULT,
+    GROUP,
+    CPU,
+    TRAFFIC,
+}
+
 object DutyContract {
 
     data class State(
@@ -34,6 +41,7 @@ object DutyContract {
         val pinnedUuids: Set<String> = emptySet(),
         val silences: Map<String, Long> = emptyMap(),
         val collapsedGroups: Set<String> = emptySet(),
+        val sortMode: DutySortMode = DutySortMode.DEFAULT,
         val searchQuery: String = "",
         val sparklinesByUuid: Map<String, List<Double?>> = emptyMap(),
         val memoryTrend: List<Double?> = emptyList(),
@@ -76,6 +84,7 @@ object DutyContract {
         data object ConsumeRouteJump : Event
         data object Refresh : Event
         data class SearchChanged(val query: String) : Event
+        data class SetSortMode(val mode: DutySortMode) : Event
         data class ToggleGroup(val group: String) : Event
         data class TogglePin(val nodeUuid: String) : Event
         data class SilenceOneHour(val node: Node) : Event
@@ -85,8 +94,16 @@ object DutyContract {
         data class SetTimeline(val visible: Boolean) : Event
         data class SetPanelSheetVisible(val visible: Boolean) : Event
         data class SetWidgetNames(val enabled: Boolean) : Event
+        data class SetHideSensitive(val enabled: Boolean) : Event
         data class SetAllPanels(val enabled: Boolean) : Event
         data class SaveAlerts(val preferences: UserPreferences) : Event
+        data class SaveAlertTuning(
+            val cpuPercent: Int,
+            val memPercent: Int,
+            val dndEnabled: Boolean,
+            val dndStartHour: Int,
+            val dndEndHour: Int,
+        ) : Event
         data class SetThemeMode(val mode: ThemeMode) : Event
         data class SetLanguage(val tag: String) : Event
         data class SwitchDemoScenario(val scenario: DemoScenario) : Event

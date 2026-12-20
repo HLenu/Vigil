@@ -9,13 +9,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vigil.komari.R
 import dev.vigil.komari.data.local.ArchiveDao
+import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import dev.vigil.komari.domain.model.*
 import dev.vigil.komari.ui.components.*
 import dev.vigil.komari.ui.theme.VigilMetrics
@@ -35,6 +36,7 @@ internal fun PeakPane(
     back: () -> Unit,
     bottomClearance: Dp = 96.dp,
     archive: ArchiveDao = koinInject(),
+    prefsRepo: UserPreferencesRepository = koinInject(),
 ) {
     BackHandler(onBack = back)
     val colors = VigilThemeTokens.colors
@@ -42,7 +44,8 @@ internal fun PeakPane(
     val today = LocalDate.now(zone)
     val panel = request.panel
     val task = row.route.taskId
-    val english = LocalConfiguration.current.locales[0].language == "en"
+    val prefs by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+    val english = prefs?.languageTag?.startsWith("en") == true
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sharing by remember { mutableStateOf(false) }
@@ -88,12 +91,21 @@ internal fun PeakPane(
             return@Column
         }
         val lines = remember(report, task, panel.isDemo, english) { report.summaryLines(task, panel.isDemo, english) }
+        val coverageStates = remember(report) {
+            report.nights.map {
+                when {
+                    it.peak.covered == 0 || it.other.covered == 0 -> HealthBucketState.NO_DATA
+                    !it.peak.full || !it.other.full -> HealthBucketState.WARN
+                    else -> HealthBucketState.NORMAL
+                }
+            }
+        }
         fun export(image: Boolean) {
             if (sharing) return
             sharing = true
             scope.launch {
                 try {
-                    shareReport(context, lines, image)
+                    shareReport(context, lines, image, coverageStates)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -107,13 +119,7 @@ internal fun PeakPane(
             Spacer(Modifier.height(8.dp))
             Text(lines[1], color = colors.inkMuted, style = VigilTextStyles.MonoSmall)
             Text(stringResource(R.string.peak_coverage), color = colors.inkMuted, style = VigilTextStyles.Caption)
-            HealthBar(report.nights.map {
-                when {
-                    it.peak.covered == 0 || it.other.covered == 0 -> HealthBucketState.NO_DATA
-                    !it.peak.full || !it.other.full -> HealthBucketState.WARN
-                    else -> HealthBucketState.NORMAL
-                }
-            }, Modifier.fillMaxWidth())
+            HealthBar(coverageStates, Modifier.fillMaxWidth())
             if (!report.ready) {
                 Text(stringResource(R.string.peak_collecting, report.days), color = colors.warn, style = VigilTextStyles.BodyStrong)
             } else {

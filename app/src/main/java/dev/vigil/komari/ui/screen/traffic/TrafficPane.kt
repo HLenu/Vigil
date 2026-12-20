@@ -62,10 +62,13 @@ import dev.vigil.komari.domain.model.trafficReport
 import dev.vigil.komari.ui.components.CycleDailyDualChart
 import dev.vigil.komari.ui.components.DualRateChart
 import dev.vigil.komari.ui.components.HairlineDivider
+import dev.vigil.komari.ui.components.QuietChip
 import dev.vigil.komari.ui.components.QuietOutlinedButton
 import dev.vigil.komari.ui.components.QuietPrimaryButton
 import dev.vigil.komari.ui.components.SectionHeader
 import dev.vigil.komari.ui.components.VigilSurfaceCard
+import dev.vigil.komari.ui.components.quietCheckboxColors
+import dev.vigil.komari.ui.components.quietTextFieldColors
 import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
@@ -76,6 +79,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private enum class TrafficSortMode { RISK, RATIO, DAILY, NAME }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,15 +109,35 @@ fun TrafficPane(
         viewModel.observe(panel, nodes)
     }
 
-    val reports = remember(state, nodes, stale, today) {
-        if (state.panelId != panel.id || state.loading) emptyList() else nodes.map { n ->
-            trafficReport(n, state.settings[n.uuid] ?: TrafficPolicy(), state.days[n.uuid].orEmpty(), today, stale)
-        }.sortedWith(
-            compareByDescending<TrafficReport> { it.risk }
-                .thenByDescending { it.projectedRatio }
-                .thenByDescending { it.ratio }
-                .thenBy { it.node.name }
-        )
+    var sortMode by rememberSaveable(panel.id) { mutableStateOf(TrafficSortMode.RISK) }
+    val reports = remember(state, nodes, stale, today, sortMode) {
+        if (state.panelId != panel.id || state.loading) emptyList() else {
+            val base = nodes.map { n ->
+                trafficReport(n, state.settings[n.uuid] ?: TrafficPolicy(), state.days[n.uuid].orEmpty(), today, stale)
+            }
+            when (sortMode) {
+                TrafficSortMode.RISK -> base.sortedWith(
+                    compareByDescending<TrafficReport> { it.risk }
+                        .thenByDescending { it.projectedRatio }
+                        .thenByDescending { it.ratio }
+                        .thenBy { it.node.name }
+                )
+                TrafficSortMode.RATIO -> base.sortedWith(
+                    compareByDescending<TrafficReport> { it.ratio ?: -1.0 }
+                        .thenBy { it.node.name }
+                )
+                TrafficSortMode.DAILY -> base.sortedWith(
+                    compareByDescending<TrafficReport> { row ->
+                        row.recent.filter { it.complete }
+                            .map { it.delta.measured(row.node.trafficLimitType).toDouble() }
+                            .sorted()
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { MonitorAnalytics.percentile(it, 0.5) } ?: -1.0
+                    }.thenBy { it.node.name }
+                )
+                TrafficSortMode.NAME -> base.sortedBy { it.node.name.lowercase(Locale.US) }
+            }
+        }
     }
     val risks = reports.count { it.risk }
     val forecasts = reports.count { it.forecast != null }
@@ -193,7 +219,7 @@ fun TrafficPane(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column {
-                        Text("已用", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.traffic_used_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         Text(
                             text = knownUsedSum?.let { Formatters.bytes(it, 1) } ?: "—",
                             style = VigilTextStyles.MonoStrong.copy(fontWeight = FontWeight.SemiBold),
@@ -201,7 +227,7 @@ fun TrafficPane(
                         )
                     }
                     Column {
-                        Text("额度", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.traffic_quota_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         Text(
                             text = knownQuotaSum?.let { Formatters.bytes(it, 1) }
                                 ?: stringResource(R.string.traffic_quota_unknown),
@@ -210,9 +236,10 @@ fun TrafficPane(
                         )
                     }
                     Column {
-                        Text("重置日", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.traffic_reset_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         Text(
-                            text = knownResetDay?.let { "每月 $it 日" } ?: "未设重置日",
+                            text = knownResetDay?.let { stringResource(R.string.traffic_reset_day_fmt, it) }
+                                ?: stringResource(R.string.traffic_reset_unset),
                             style = VigilTextStyles.MonoStrong,
                             color = if (knownResetDay != null) colors.ink else colors.inkMuted,
                         )
@@ -243,7 +270,12 @@ fun TrafficPane(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "有额度节点已用 ${String.format("%.1f%%", cycleRatio * 100)}（${quotaReports.size}/${reports.size} 台）",
+                        text = stringResource(
+                            R.string.traffic_quota_ratio,
+                            String.format(Locale.US, "%.1f%%", cycleRatio * 100),
+                            quotaReports.size,
+                            reports.size,
+                        ),
                         style = VigilTextStyles.MonoSmall,
                         color = barColor,
                     )
@@ -285,7 +317,7 @@ fun TrafficPane(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Column {
-                        Text("下行 ↓", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.traffic_down_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         Text(
                             text = if (onlineNodes.isNotEmpty()) "${Formatters.speedCompact(liveDown)}/s" else "—",
                             style = VigilTextStyles.MonoStrong.copy(fontWeight = FontWeight.SemiBold),
@@ -293,7 +325,7 @@ fun TrafficPane(
                         )
                     }
                     Column {
-                        Text("上行 ↑", style = VigilTextStyles.Caption, color = colors.inkMuted)
+                        Text(stringResource(R.string.traffic_up_label), style = VigilTextStyles.Caption, color = colors.inkMuted)
                         Text(
                             text = if (onlineNodes.isNotEmpty()) "${Formatters.speedCompact(liveUp)}/s" else "—",
                             style = VigilTextStyles.MonoStrong.copy(fontWeight = FontWeight.SemiBold),
@@ -347,6 +379,24 @@ fun TrafficPane(
 
         item("breakdown-header") {
             SectionHeader(label = stringResource(R.string.traffic_nodes_title))
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    TrafficSortMode.RISK to R.string.traffic_sort_risk,
+                    TrafficSortMode.RATIO to R.string.traffic_sort_ratio,
+                    TrafficSortMode.DAILY to R.string.traffic_sort_daily,
+                    TrafficSortMode.NAME to R.string.traffic_sort_name,
+                ).forEach { (mode, resId) ->
+                    QuietChip(
+                        label = stringResource(resId),
+                        selected = sortMode == mode,
+                        onClick = { sortMode = mode },
+                    )
+                }
+            }
         }
 
         if (nodes.isEmpty()) {
@@ -410,7 +460,7 @@ private fun TrafficRowCard(row: TrafficReport, today: LocalDate, open: () -> Uni
         }
         val used = row.used?.let { Formatters.bytes(it, 1) } ?: "—"
         val useText = if (quota && ratio != null) {
-            stringResource(R.string.traffic_current, used, Formatters.bytes(row.limit, 1), "%.1f%%".format(ratio * 100))
+            stringResource(R.string.traffic_current, used, Formatters.bytes(row.limit, 1), String.format(Locale.US, "%.1f%%", ratio * 100))
         } else if (row.used == null) {
             stringResource(R.string.traffic_missing)
         } else stringResource(R.string.traffic_unlimited, used)
@@ -535,6 +585,9 @@ private fun PolicyDialog(report: TrafficReport, onDismiss: () -> Unit, save: (Tr
     val day = if (reset.isBlank()) 0 else reset.toIntOrNull()?.takeIf { it in 1..31 }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = VigilThemeTokens.colors.surface,
+        titleContentColor = VigilThemeTokens.colors.ink,
+        textContentColor = VigilThemeTokens.colors.ink,
         title = { Text(report.node.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,6 +599,7 @@ private fun PolicyDialog(report: TrafficReport, onDismiss: () -> Unit, save: (Tr
                     label = { Text(stringResource(R.string.traffic_limit)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = quietTextFieldColors(),
                 )
                 OutlinedTextField(
                     value = reset,
@@ -554,10 +608,11 @@ private fun PolicyDialog(report: TrafficReport, onDismiss: () -> Unit, save: (Tr
                     label = { Text(stringResource(R.string.traffic_reset)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = quietTextFieldColors(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(local, onCheckedChange = { local = it })
-                    Text(stringResource(R.string.traffic_use_local))
+                    Checkbox(local, onCheckedChange = { local = it }, colors = quietCheckboxColors())
+                    Text(stringResource(R.string.traffic_use_local), color = VigilThemeTokens.colors.ink)
                 }
                 Hint(stringResource(R.string.traffic_local_help))
             }

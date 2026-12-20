@@ -6,6 +6,7 @@ import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 data class DailyTrafficPoint(
     val date: LocalDate,
@@ -371,7 +372,7 @@ object MonitorAnalytics {
                 loss * 10.0 + p95
             }
             ?.key
-            ?.let { h -> String.format("%02d:00", h) }
+            ?.let { h -> String.format(Locale.US, "%02d:00", h) }
 
         val degraded = peak.size >= 2 && (
             (peakLoss ?: 0.0) >= 5.0 ||

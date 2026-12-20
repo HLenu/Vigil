@@ -9,6 +9,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.Color
 
 private val VigilShapes = Shapes(
     extraSmall = RoundedCornerShape(VigilMetrics.CornerRadius),
@@ -39,16 +40,26 @@ fun VigilTheme(
             onPrimaryContainer = colors.accent,
             secondary = colors.inkMuted,
             onSecondary = colors.bg,
+            secondaryContainer = colors.surfaceTonal,
+            onSecondaryContainer = colors.ink,
             background = colors.bg,
             onBackground = colors.ink,
             surface = colors.surface,
             onSurface = colors.ink,
-            surfaceVariant = colors.surfaceRaised,
+            surfaceVariant = colors.surfaceTonal,
             onSurfaceVariant = colors.inkMuted,
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = colors.bg,
+            surfaceContainerLow = colors.surface,
+            surfaceContainer = colors.surface,
+            surfaceContainerHigh = colors.surfaceRaised,
+            surfaceContainerHighest = colors.surfaceRaised,
             outline = colors.line,
             outlineVariant = colors.line,
             error = colors.crit,
             onError = colors.bg,
+            errorContainer = colors.critTint,
+            onErrorContainer = colors.crit,
         )
     } else {
         lightColorScheme(
@@ -57,17 +68,27 @@ fun VigilTheme(
             primaryContainer = colors.accentTint,
             onPrimaryContainer = colors.accent,
             secondary = colors.inkMuted,
-            onSecondary = colors.bg,
+            onSecondary = colors.surface,
+            secondaryContainer = colors.surfaceTonal,
+            onSecondaryContainer = colors.ink,
             background = colors.bg,
             onBackground = colors.ink,
             surface = colors.surface,
             onSurface = colors.ink,
-            surfaceVariant = colors.surfaceRaised,
+            surfaceVariant = colors.surfaceTonal,
             onSurfaceVariant = colors.inkMuted,
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = colors.surface,
+            surfaceContainerLow = colors.surfaceRaised,
+            surfaceContainer = colors.surface,
+            surfaceContainerHigh = colors.surfaceTonal,
+            surfaceContainerHighest = colors.bg,
             outline = colors.line,
             outlineVariant = colors.line,
             error = colors.crit,
-            onError = colors.bg,
+            onError = colors.surface,
+            errorContainer = colors.critTint,
+            onErrorContainer = colors.crit,
         )
     }
 

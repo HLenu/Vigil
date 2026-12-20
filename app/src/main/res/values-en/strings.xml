@@ -266,4 +266,114 @@
     <string name="traffic_no_rate_fallback">No live rate series yet — showing daily cycle curve</string>
     <string name="traffic_no_series">No series data available</string>
     <string name="duty_retry">Retry</string>
+
+    <!-- Battery & Alert Tuning -->
+    <string name="onboard_battery_ok">Battery optimization disabled</string>
+    <string name="onboard_battery_action">Disable battery optimization</string>
+    <string name="onboard_offline_minutes">Offline threshold (min)</string>
+    <string name="alert_cpu_threshold">CPU threshold: %1$d%%</string>
+    <string name="alert_mem_threshold">Memory threshold: %1$d%%</string>
+    <string name="alert_dnd_toggle">Enable quiet hours</string>
+    <string name="alert_dnd_window">Quiet hours: %1$02d:00 – %2$02d:00</string>
+    <string name="alert_criteria_dynamic">Triggers after two checks at %1$d%% CPU or %2$d%% memory. Traffic alerts follow Traffic quotas and projections.</string>
+    <string name="privacy_hide_sensitive">Hide node names &amp; addresses in notifications</string>
+
+    <!-- Encrypted Backup -->
+    <string name="backup_title">Encrypted backup &amp; restore</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_import">Import backup</string>
+    <string name="backup_include_creds">Include credentials (sensitive)</string>
+    <string name="backup_passphrase">Passphrase (min 6 chars)</string>
+    <string name="backup_passphrase_hint">A lost passphrase cannot be recovered.</string>
+    <string name="backup_creds_note">Panels exported without credentials require sign-in after restore.</string>
+    <string name="backup_exported">Exported encrypted backup (%1$d panels)</string>
+    <string name="backup_imported">Imported %1$d panels (%2$d added)</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+
+    <!-- Duty Controls -->
+    <string name="duty_sort_default">Default</string>
+    <string name="duty_sort_group">By group</string>
+    <string name="duty_sort_cpu">By CPU</string>
+    <string name="duty_sort_traffic">By traffic</string>
+    <string name="duty_nodes_attention_count">Nodes · %1$d need attention</string>
+    <string name="duty_silenced_prefix">Silenced · %1$s</string>
+    <string name="duty_offline_label">Offline</string>
+    <string name="duty_summary_online">ONLINE</string>
+    <string name="duty_summary_avg_cpu">AVG CPU</string>
+    <string name="duty_summary_speed_cached">↓ / ↑ (cached)</string>
+    <string name="duty_group_count">%1$s · %2$d</string>
+
+    <!-- Routes / Detail / Traffic Localization -->
+    <string name="routes_window_6h">6h</string>
+    <string name="routes_window_24h">24h</string>
+    <string name="routes_window_6h_hint">Shared scale %1$dh view · switch to 24h for coverage verdict</string>
+    <string name="routes_legend_loss">▍Loss</string>
+    <string name="routes_legend_gap">▨ Gap</string>
+    <string name="routes_loss_label">Loss</string>
+    <string name="detail_compare">Compare ›</string>
+    <string name="detail_local_archive_hint">From local 90-day hourly archive; hatching marks missing hours</string>
+    <string name="traffic_used_label">Used</string>
+    <string name="traffic_quota_label">Quota</string>
+    <string name="traffic_reset_label">Reset day</string>
+    <string name="traffic_reset_day_fmt">Day %1$d</string>
+    <string name="traffic_reset_unset">Unset</string>
+    <string name="traffic_quota_ratio">Quota nodes used %1$s (%2$d/%3$d)</string>
+    <string name="traffic_down_label">Down ↓</string>
+    <string name="traffic_up_label">Up ↑</string>
+    <string name="traffic_sort_risk">By risk</string>
+    <string name="traffic_sort_ratio">By usage %</string>
+    <string name="traffic_sort_daily">By daily</string>
+    <string name="traffic_sort_name">By name</string>
+
+    <!-- SSH / PTY Terminal & Snippets -->
+    <string name="term_title_fallback">Terminal</string>
+    <string name="term_status_connecting">Connecting…</string>
+    <string name="term_status_waiting_agent">Waiting for node…</string>
+    <string name="term_status_connected">Connected</string>
+    <string name="term_status_reconnecting">Reconnecting (#%1$d)…</string>
+    <string name="term_status_disconnected">Disconnected</string>
+    <string name="term_status_demo">Demo · Local</string>
+    <string name="term_status_2fa">2FA Required</string>
+    <string name="term_status_rate_limited">Too many attempts, retry in %1$ds</string>
+    <string name="term_banner_demo">Demo mode simulates command output locally without connecting to a host.</string>
+    <string name="term_banner_reconnecting">Connection dropped. Reattaching to session (kept for 5 min)…</string>
+    <string name="term_banner_terminated">Remote terminal session ended.</string>
+    <string name="term_banner_expired">Session expired or was closed. Reconnect to start a new one.</string>
+    <string name="term_banner_failed_auth">Authentication failed. Please sign in again.</string>
+    <string name="term_banner_failed_forbidden">This account lacks terminal permission.</string>
+    <string name="term_banner_failed_not_found">Node not found or offline.</string>
+    <string name="term_banner_failed_insecure">Terminal requires HTTPS/WSS for security.</string>
+    <string name="term_banner_failed_generic">Unable to open terminal. Check network or panel status.</string>
+    <string name="term_reconnect">Reconnect</string>
+    <string name="term_disconnect">Disconnect</string>
+    <string name="term_paste">Paste</string>
+    <string name="term_keyboard">Keyboard</string>
+    <string name="term_font_dec">Smaller font</string>
+    <string name="term_font_inc">Larger font</string>
+    <string name="term_copy_screen">Copy visible</string>
+    <string name="term_clear">Clear</string>
+    <string name="term_copied">Copied terminal text</string>
+    <string name="term_2fa_title">Two-Factor Verification</string>
+    <string name="term_2fa_desc">Starting a new terminal session requires a TOTP code. It is used once for this handshake and never stored.</string>
+    <string name="term_2fa_invalid">Invalid or expired code. Please try again.</string>
+    <string name="term_2fa_label">6-digit code</string>
+    <string name="term_2fa_connect">Verify &amp; Connect</string>
+    <string name="term_menu_open">Open terminal</string>
+    <string name="term_disabled_not_16x">Terminal requires a Komari 1.6.x panel</string>
+    <string name="snippets_title">Snippets</string>
+    <string name="snippets_builtin">Quick diagnostics</string>
+    <string name="snippets_custom">Saved snippets</string>
+    <string name="snippets_empty">No saved snippets yet. Tap New to add one.</string>
+    <string name="snippets_add">New</string>
+    <string name="snippets_edit">Edit</string>
+    <string name="snippets_delete">Delete</string>
+    <string name="snippets_fill">Insert</string>
+    <string name="snippets_run">Run</string>
+    <string name="snippets_name">Name</string>
+    <string name="snippets_command">Command</string>
+    <string name="snippets_category">Category (optional)</string>
+    <string name="snippets_save">Save</string>
+    <string name="snippets_cancel">Cancel</string>
+    <string name="snippets_validation_error">Enter both a name and command.</string>
+    <string name="detail_action_disabled_demo">Demo mode · local simulated shell</string>
 </resources>

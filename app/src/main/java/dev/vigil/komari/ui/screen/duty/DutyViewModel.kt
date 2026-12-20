@@ -6,7 +6,9 @@ import dev.vigil.komari.domain.model.PanelInstance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
+import dev.vigil.komari.data.local.ArchiveDao
 import dev.vigil.komari.data.repository.ArchiveRepository
+import dev.vigil.komari.domain.model.HOUR_MS
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.viewModelScope
@@ -39,6 +41,7 @@ class DutyViewModel(
     private val archive: ArchiveRepository,
     private val alerts: AlertProcessor,
     private val widgets: dev.vigil.komari.ui.widget.WidgetPublisher,
+    private val archiveDao: ArchiveDao,
 ) : MviViewModel<DutyContract.State, DutyContract.Event, DutyContract.Effect>(
     DutyContract.State()
 ) {
@@ -51,6 +54,8 @@ class DutyViewModel(
     private var initialJob: Job? = null
     private var readyForLive = false
     private var archiveJob: Job? = null
+    private var hydrateJob: Job? = null
+    private var hydratedPanelId: Long = -1L
     private var liveJob: Job? = null
     private var metaJob: Job? = null
     private var previousOnlineByUuid: Map<String, Boolean> = emptyMap()
@@ -84,6 +89,7 @@ class DutyViewModel(
             is DutyContract.Event.SetTimeline -> setState { copy(showTimeline = event.visible) }
             DutyContract.Event.Refresh -> refreshNow()
             is DutyContract.Event.SearchChanged -> setState { copy(searchQuery = event.query) }
+            is DutyContract.Event.SetSortMode -> setState { copy(sortMode = event.mode) }
             is DutyContract.Event.ToggleGroup -> {
                 val updated = currentState.collapsedGroups.toMutableSet()
                 if (!updated.add(event.group)) updated.remove(event.group)
@@ -111,8 +117,22 @@ class DutyViewModel(
             is DutyContract.Event.SetWidgetNames -> {
                 viewModelScope.launch { prefsRepository.setWidgetNames(event.enabled) }
             }
+            is DutyContract.Event.SetHideSensitive -> {
+                viewModelScope.launch { prefsRepository.setHideSensitive(event.enabled) }
+            }
             is DutyContract.Event.SetAllPanels -> {
                 viewModelScope.launch { prefsRepository.setMonitorAllPanels(event.enabled) }
+            }
+            is DutyContract.Event.SaveAlertTuning -> {
+                viewModelScope.launch {
+                    prefsRepository.setAlertTuning(
+                        cpuPercent = event.cpuPercent,
+                        memPercent = event.memPercent,
+                        dndEnabled = event.dndEnabled,
+                        dndStartHour = event.dndStartHour,
+                        dndEndHour = event.dndEndHour,
+                    )
+                }
             }
             is DutyContract.Event.SaveAlerts -> {
                 val p = event.preferences
@@ -195,8 +215,14 @@ class DutyViewModel(
                 else (node.cpuUsage + sin((idx + seed) * 0.7) * 6.0).coerceIn(1.0, 99.0)
             }
         }
-        val healthyAgg = List(24) {
-            if (isStaleDemo) HealthBucketState.NO_DATA else HealthBucketState.NORMAL
+        val healthyAgg = List(24) { idx ->
+            when {
+                isStaleDemo -> HealthBucketState.NO_DATA
+                scenario == DemoScenario.MULTI_ANOMALY && idx == 14 -> HealthBucketState.NO_DATA
+                scenario == DemoScenario.MULTI_ANOMALY && idx in 19..20 -> HealthBucketState.WARN
+                scenario == DemoScenario.MULTI_ANOMALY && idx in 22..23 -> HealthBucketState.CRIT
+                else -> HealthBucketState.NORMAL
+            }
         }
         val routeBars = nodes.firstOrNull()?.latestPings?.associate { ping ->
             ping.taskKey to List(24) { idx ->
@@ -246,6 +272,11 @@ class DutyViewModel(
                 return@launch
             }
             setState { copy(panel = active, isLoading = true) }
+            if (hydratedPanelId != active.id) {
+                observedHealth.clear()
+                hydratedPanelId = active.id
+            }
+            hydrateObservedHealth(active.id)
 
             launch {
                 panelRepository.observePanels().collect { panels -> setState { copy(panels = panels) } }
@@ -344,7 +375,33 @@ class DutyViewModel(
         val panel = currentState.panel ?: return
         if (panel.isDemo || archiveJob?.isActive == true || currentState.nodes.isEmpty()) return
         val snapshot = currentState.nodes
-        archiveJob = viewModelScope.launch { archive.sync(panel, snapshot) }
+        archiveJob = viewModelScope.launch {
+            archive.sync(panel, snapshot)
+            hydrateObservedHealth(panel.id)
+        }
+    }
+
+    private fun hydrateObservedHealth(panelId: Long) {
+        if (currentState.isDemo || closing) return
+        hydrateJob?.cancel()
+        hydrateJob = viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val fromMs = (now / HOUR_MS - 23) * HOUR_MS
+            val prefs = currentState.preferences
+            val loads = runCatching { archiveDao.loads(panelId, fromMs) }.getOrNull().orEmpty()
+            val pings = runCatching { archiveDao.allPings(panelId, fromMs) }.getOrNull().orEmpty()
+            val events = runCatching { dutyRepository.observeEvents(panelId, limit = 100).first() }.getOrNull().orEmpty()
+            if (currentState.isDemo || currentState.panel?.id != panelId) return@launch
+            val merged = observedHealth.mergeArchive(
+                nowMs = now,
+                loads = loads,
+                pings = pings,
+                events = events,
+                cpuThresholdPercent = prefs.cpuThresholdPercent.toDouble(),
+                memThresholdPercent = prefs.memThresholdPercent.toDouble(),
+            )
+            setState { copy(aggregateHealth24h = merged) }
+        }
     }
 
     private fun refreshNow() {
@@ -474,6 +531,34 @@ class DutyViewModel(
             viewModelScope.launch {
                 delay(900L)
                 setState { copy(flashedUuids = emptySet()) }
+            }
+        }
+        if (nodes.size == 1 && !fromCache && !currentState.isDemo) {
+            val single = nodes.first()
+            viewModelScope.launch {
+                val startHour = now / HOUR_MS * HOUR_MS - 23 * HOUR_MS
+                val archived = runCatching { archiveDao.pings(panelId, single.uuid, startHour) }.getOrNull().orEmpty()
+                if (archived.isEmpty()) return@launch
+                val byTaskAndHour = archived.groupBy { it.taskId.toString() }.mapValues { (_, list) ->
+                    list.associateBy { it.hour }
+                }
+                val bars = single.latestPings.associate { p ->
+                    val hourMap = byTaskAndHour[p.taskKey]
+                    p.taskKey to List(24) { idx ->
+                        val h = startHour + idx * HOUR_MS
+                        val row = hourMap?.get(h)
+                        when {
+                            row != null && row.loss >= 5.0 -> HealthBucketState.CRIT
+                            row != null && row.loss > 0.0 -> HealthBucketState.WARN
+                            row != null -> HealthBucketState.NORMAL
+                            idx == 23 && p.loss >= 5.0 -> HealthBucketState.CRIT
+                            idx == 23 && p.loss > 0.0 -> HealthBucketState.WARN
+                            idx == 23 -> HealthBucketState.NORMAL
+                            else -> HealthBucketState.NO_DATA
+                        }
+                    }
+                }
+                setState { copy(singleNodeRouteBars = bars) }
             }
         }
     }

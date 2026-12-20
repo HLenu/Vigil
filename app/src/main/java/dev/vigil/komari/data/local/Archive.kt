@@ -113,6 +113,9 @@ interface ArchiveDao {
     @Query("SELECT * FROM hourly_ping WHERE panelId = :id AND uuid = :uuid AND hour >= :fromMs ORDER BY hour")
     suspend fun pings(id: Long, uuid: String, fromMs: Long): List<HourlyPing>
 
+    @Query("SELECT * FROM hourly_ping WHERE panelId = :id AND hour >= :fromMs ORDER BY hour")
+    suspend fun allPings(id: Long, fromMs: Long): List<HourlyPing>
+
     @Query("SELECT lastAt FROM hourly_load WHERE panelId = :id AND uuid = :uuid AND hour < :hour ORDER BY hour DESC LIMIT 1")
     suspend fun previousLoadAt(id: Long, uuid: String, hour: Long): Long?
 

@@ -212,7 +212,7 @@ fun DutySingleNodeView(
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = if (ping.loss >= 5.0) {
-                                        String.format("%.1f%%", ping.loss)
+                                        String.format(java.util.Locale.US, "%.1f%%", ping.loss)
                                     } else {
                                         Formatters.ms(ping.latest)
                                     },

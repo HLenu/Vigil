@@ -6,9 +6,11 @@ import dev.vigil.komari.data.local.crypto.CryptoManager
 import dev.vigil.komari.data.local.preferences.UserPreferencesRepository
 import dev.vigil.komari.data.remote.KomariAuthService
 import dev.vigil.komari.data.remote.KomariRpcService
+import dev.vigil.komari.data.remote.KomariTerminalService
 import dev.vigil.komari.data.remote.SessionManager
 import dev.vigil.komari.data.repository.AlertProcessor
 import dev.vigil.komari.data.repository.ArchiveRepository
+import dev.vigil.komari.data.repository.BackupCoordinator
 import dev.vigil.komari.data.repository.LocalDutyRepositoryImpl
 import dev.vigil.komari.data.repository.NodeRepositoryImpl
 import dev.vigil.komari.data.repository.PanelRepositoryImpl
@@ -18,6 +20,7 @@ import dev.vigil.komari.domain.repository.PanelRepository
 import dev.vigil.komari.ui.screen.detail.NodeDetailViewModel
 import dev.vigil.komari.ui.screen.duty.DutyViewModel
 import dev.vigil.komari.ui.screen.routes.RoutesViewModel
+import dev.vigil.komari.ui.screen.terminal.TerminalViewModel
 import dev.vigil.komari.ui.screen.traffic.TrafficViewModel
 import dev.vigil.komari.ui.screen.onboarding.OnboardingViewModel
 import io.ktor.client.HttpClient
@@ -68,6 +71,7 @@ val appModule = module {
 
     single { KomariAuthService(get()) }
     single { KomariRpcService(get()) }
+    single { KomariTerminalService(get()) }
 
     single {
         Room.databaseBuilder(
@@ -80,18 +84,22 @@ val appModule = module {
     single { dev.vigil.komari.ui.widget.WidgetPublisher(androidApplication(), get(), get(), get(), get()) }
     single { AlertProcessor(get(), get(), androidApplication()) }
     single { ArchiveRepository(get(), get(), get(), get()) }
+    single { BackupCoordinator(get(), get(), get()) }
     single { get<VigilDatabase>().panelDao() }
     single { get<VigilDatabase>().monitorCacheDao() }
     single { get<VigilDatabase>().dutyDao() }
+    single { get<VigilDatabase>().snippetDao() }
 
-    single<PanelRepository> { PanelRepositoryImpl(get(), get(), get(), get(), get()) }
+    single<PanelRepository> {
+        PanelRepositoryImpl(get(), get(), get(), get(), get(), onPanelRemoved = { id -> get<AlertProcessor>().forget(id) })
+    }
     single<NodeRepository> { NodeRepositoryImpl(get(), get(), get(), get()) }
     single<LocalDutyRepository> { LocalDutyRepositoryImpl(get(), get()) }
 
     viewModel { params -> OnboardingViewModel(get(), get(), params.get(0)) }
     viewModel { RoutesViewModel(get()) }
     viewModel { TrafficViewModel(get(), get()) }
-    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { DutyViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { params ->
         NodeDetailViewModel(
             nodeUuid = params.get(0),
@@ -102,6 +110,19 @@ val appModule = module {
             panelRepository = get(),
             nodeRepository = get(),
             dutyRepository = get(),
+            prefsRepository = get(),
+            archiveDao = get(),
+        )
+    }
+    viewModel { params ->
+        TerminalViewModel(
+            nodeUuid = params.get(0),
+            nodeName = params.get(1),
+            isDemo = params.get(2),
+            openSnippetsInitially = params.get(3),
+            panelRepository = get(),
+            terminalService = get(),
+            snippetDao = get(),
             prefsRepository = get(),
         )
     }

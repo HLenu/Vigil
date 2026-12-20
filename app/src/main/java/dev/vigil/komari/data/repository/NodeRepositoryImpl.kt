@@ -50,6 +50,7 @@ class NodeRepositoryImpl(
     }
 
     private val lastNodesByPanel = ConcurrentHashMap<Long, Map<String, Node>>()
+    private val lastPersistedByPanel = ConcurrentHashMap<Long, Long>()
     private val cacheLock = Any()
 
     override suspend fun loadCachedNodes(panelId: Long): NodeSnapshotResult = withContext(Dispatchers.IO) {
@@ -128,6 +129,7 @@ class NodeRepositoryImpl(
                 pollIntervalMs = pollIntervalMs,
             ).collect { event ->
                 if (event is KomariRpcService.KomariWsEvent.Status) {
+                    if (event.statusMap.isEmpty()) return@collect
                     val snapshot = synchronized(cacheLock) {
                         val updated = lastNodesByPanel[panel.id].orEmpty().mapValues { (uuid, node) ->
                             if (uuid in event.statusMap) node else node.copy(hasStatus = false, isOnline = false, latestPings = emptyList())
@@ -166,6 +168,23 @@ class NodeRepositoryImpl(
                     }
                     if (snapshot.isNotEmpty()) {
                         emit(snapshot)
+                        val now = System.currentTimeMillis()
+                        val lastPersisted = lastPersistedByPanel[panel.id] ?: 0L
+                        if (now - lastPersisted !in 0L until 60_000L) {
+                            lastPersistedByPanel[panel.id] = now
+                            val nodesList = snapshot.values.sortedWith(compareBy({ it.weight }, { it.name }))
+                            cacheDao.upsertNodeSnapshot(
+                                NodeSnapshotCacheEntity(
+                                    panelId = panel.id,
+                                    nodesJson = json.encodeToString(
+                                        ListSerializer(CachedNode.serializer()),
+                                        nodesList.map { it.toCached() },
+                                    ),
+                                    updatedAtMs = now,
+                                )
+                            )
+                            panelDao.updateLastSynced(panel.id, now)
+                        }
                     }
                 }
             }

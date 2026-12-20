@@ -21,4 +21,12 @@ sealed interface VigilRoute {
         val focusStartMs: Long = 0L,
         val focusEndMs: Long = 0L,
     ) : VigilRoute
+
+    @Serializable
+    data class Terminal(
+        val nodeUuid: String,
+        val nodeName: String = "",
+        val isDemo: Boolean = false,
+        val openSnippets: Boolean = false,
+    ) : VigilRoute
 }

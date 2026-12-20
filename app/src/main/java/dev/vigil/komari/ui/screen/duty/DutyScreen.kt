@@ -8,14 +8,26 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +73,9 @@ fun DutyScreen(
     onNavigateOnboarding: () -> Unit,
     onConnectPanel: (Long) -> Unit,
     onReplaceHome: (String?) -> Unit,
+    onOpenTerminal: (nodeUuid: String, nodeName: String, isDemo: Boolean, openSnippets: Boolean) -> Unit = { _, _, _, _ -> },
+    routeJump: Pair<String, String?>? = null,
+    onRouteJumpConsumed: () -> Unit = {},
     viewModel: DutyViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,7 +83,9 @@ fun DutyScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
     val english = state.languageTag.startsWith("en")
-    val terminalProtoMsg = stringResource(R.string.duty_terminal_prototype_msg)
+    val terminalOfflineMsg = stringResource(R.string.detail_action_disabled_offline)
+    val terminalGuestMsg = stringResource(R.string.detail_action_disabled_guest)
+    val terminalUnsupportedMsg = stringResource(R.string.term_disabled_not_16x)
 
     // Measure actual floating pill bar height so last row always clears it even under large font / 3-button nav.
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -87,6 +104,13 @@ fun DutyScreen(
             viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(false))
             viewModel.onEvent(DutyContract.Event.SetTimeline(true))
             onTimelineOpened()
+        }
+    }
+
+    LaunchedEffect(routeJump) {
+        if (routeJump != null) {
+            viewModel.onEvent(DutyContract.Event.OpenRouteFromSummary(routeJump.first, routeJump.second))
+            onRouteJumpConsumed()
         }
     }
 
@@ -177,137 +201,194 @@ fun DutyScreen(
         ),
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
             .statusBarsPadding(),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            VigilLargeHeader(
-                title = headerTitle,
-                subtitle = headerSubtitle,
-                panelLabel = stringResource(R.string.panel_menu),
-                onOpenPanel = { viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(true)) },
-                badgeText = if (state.isDemo) stringResource(R.string.duty_demo_badge) else null,
-                badgeColor = colors.warn,
-                badgeTint = colors.warnTint,
-                showTerminalButton = !state.showTimeline &&
-                    state.activeTab == DutyTab.DUTY &&
-                    state.homeMode == DutyHomeMode.SINGLE_NODE &&
-                    state.nodes.isNotEmpty(),
-                onTerminalClick = {
-                    Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
-                },
-            )
+        val useRail = maxWidth >= 600.dp
+        val useDualPane = maxWidth >= 840.dp
+        val effectiveBottomClearance = if (useRail) 24.dp else bottomClearance
 
-            if (state.isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = colors.accent,
-                    trackColor = colors.line,
-                )
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useRail) {
+                NavigationRail(
+                    containerColor = colors.surface,
+                    contentColor = colors.ink,
+                    modifier = Modifier.fillMaxHeight().navigationBarsPadding(),
+                ) {
+                    tabItems.forEachIndexed { idx, item ->
+                        NavigationRailItem(
+                            selected = state.activeTab.ordinal == idx,
+                            onClick = { viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.entries[idx])) },
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label, maxLines = 1) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = colors.accent,
+                                selectedTextColor = colors.accent,
+                                indicatorColor = colors.accentTint,
+                                unselectedIconColor = colors.inkMuted,
+                                unselectedTextColor = colors.inkMuted,
+                            ),
+                        )
+                    }
+                }
+                VerticalDivider(thickness = 1.dp, color = colors.line)
             }
 
-            AnimatedContent(
-                targetState = state.activeTab,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
-                },
-                label = "duty-tab-switch",
-                modifier = Modifier.weight(1f),
-            ) { tab ->
-                when (tab) {
-                    DutyTab.DUTY -> if (state.showTimeline) {
-                        TimelinePane(
-                            state = state,
-                            onEvent = viewModel::onEvent,
-                            bottomClearance = bottomClearance,
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    VigilLargeHeader(
+                        title = headerTitle,
+                        subtitle = headerSubtitle,
+                        panelLabel = stringResource(R.string.panel_menu),
+                        onOpenPanel = { viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(true)) },
+                        badgeText = if (state.isDemo) stringResource(R.string.duty_demo_badge) else null,
+                        badgeColor = colors.warn,
+                        badgeTint = colors.warnTint,
+                        showTerminalButton = !state.showTimeline &&
+                            state.activeTab == DutyTab.DUTY &&
+                            state.homeMode == DutyHomeMode.SINGLE_NODE &&
+                            state.nodes.isNotEmpty(),
+                        onTerminalClick = {
+                            val node = state.nodes.firstOrNull() ?: return@VigilLargeHeader
+                            when {
+                                !node.isOnline -> Toast.makeText(context, terminalOfflineMsg, Toast.LENGTH_SHORT).show()
+                                !state.isDemo && state.panel?.authType == dev.vigil.komari.domain.model.AuthType.GUEST ->
+                                    Toast.makeText(context, terminalGuestMsg, Toast.LENGTH_SHORT).show()
+                                !state.isDemo && state.panel?.capabilities?.canTerminal != true ->
+                                    Toast.makeText(context, terminalUnsupportedMsg, Toast.LENGTH_SHORT).show()
+                                else -> onOpenTerminal(node.uuid, node.name, state.isDemo, false)
+                            }
+                        },
+                    )
+
+                    if (state.isLoading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = colors.accent,
+                            trackColor = colors.line,
                         )
-                    } else {
-                        PullToRefreshBox(
-                            isRefreshing = state.isRefreshing,
-                            onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            if (state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.size == 1) {
-                                DutySingleNodeView(
-                                    state = snapshot,
-                                    node = state.nodes.first(),
-                                    bottomClearance = bottomClearance,
-                                    listState = dutyListState,
-                                    nowMs = now,
+                    }
+
+                    AnimatedContent(
+                        targetState = state.activeTab,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                        },
+                        label = "duty-tab-switch",
+                        modifier = Modifier.weight(1f),
+                    ) { tab ->
+                        when (tab) {
+                            DutyTab.DUTY -> if (state.showTimeline && !useDualPane) {
+                                TimelinePane(
+                                    state = state,
                                     onEvent = viewModel::onEvent,
-                                    modifier = Modifier.fillMaxSize(),
+                                    bottomClearance = effectiveBottomClearance,
                                 )
                             } else {
-                                DutyMultiNodeView(
-                                    state = snapshot,
-                                    bottomClearance = bottomClearance,
-                                    listState = dutyListState,
-                                    nowMs = now,
-                                    onEvent = viewModel::onEvent,
-                                    onTerminalHint = {
-                                        Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    PullToRefreshBox(
+                                        isRefreshing = state.isRefreshing,
+                                        onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    ) {
+                                        if (state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.size == 1) {
+                                            DutySingleNodeView(
+                                                state = snapshot,
+                                                node = state.nodes.first(),
+                                                bottomClearance = effectiveBottomClearance,
+                                                listState = dutyListState,
+                                                nowMs = now,
+                                                onEvent = viewModel::onEvent,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            DutyMultiNodeView(
+                                                state = snapshot,
+                                                bottomClearance = effectiveBottomClearance,
+                                                listState = dutyListState,
+                                                nowMs = now,
+                                                onEvent = viewModel::onEvent,
+                                                onOpenTerminal = { node ->
+                                                    onOpenTerminal(node.uuid, node.name, state.isDemo, false)
+                                                },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                    }
+                                    if (useDualPane) {
+                                        VerticalDivider(thickness = 1.dp, color = colors.line)
+                                        Box(modifier = Modifier.weight(0.85f).fillMaxHeight().padding(top = 4.dp)) {
+                                            TimelinePane(
+                                                state = state,
+                                                onEvent = viewModel::onEvent,
+                                                bottomClearance = effectiveBottomClearance,
+                                                embedded = true,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            DutyTab.ROUTES -> state.panel?.let { panel ->
+                                RoutesPane(
+                                    request = RoutesRequest(panel, state.demoScenario, state.nodes.associate { it.uuid to it.name }),
+                                    onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                                    onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                                    bottomClearance = effectiveBottomClearance,
+                                    pendingJump = state.pendingRouteJump,
+                                    onJumpConsumed = { viewModel.onEvent(DutyContract.Event.ConsumeRouteJump) },
+                                )
+                            }
+                            DutyTab.TRAFFIC -> state.panel?.let { panel ->
+                                TrafficPane(
+                                    panel = panel,
+                                    nodes = state.nodes,
+                                    stale = stale,
+                                    onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                                    onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                                    bottomClearance = effectiveBottomClearance,
+                                    demoScenario = state.demoScenario,
                                 )
                             }
                         }
                     }
-                    DutyTab.ROUTES -> state.panel?.let { panel ->
-                        RoutesPane(
-                            request = RoutesRequest(panel, state.demoScenario, state.nodes.associate { it.uuid to it.name }),
-                            onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
-                            onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                            bottomClearance = bottomClearance,
-                            pendingJump = state.pendingRouteJump,
-                            onJumpConsumed = { viewModel.onEvent(DutyContract.Event.ConsumeRouteJump) },
-                        )
-                    }
-                    DutyTab.TRAFFIC -> state.panel?.let { panel ->
-                        TrafficPane(
-                            panel = panel,
-                            nodes = state.nodes,
-                            stale = stale,
-                            onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
-                            onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                            bottomClearance = bottomClearance,
-                            demoScenario = state.demoScenario,
-                        )
-                    }
+                }
+
+                if (!useRail) {
+                    // Solid page-bg scrim under the floating pill bar so scrolled rows fade cleanly without peeking artifacts.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(bottomClearance + 20.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.22f to colors.bg.copy(alpha = 0.88f),
+                                    0.38f to colors.bg,
+                                    1f to colors.bg,
+                                )
+                            ),
+                    )
+
+                    FloatingPillTabBar(
+                        items = tabItems,
+                        selectedIndex = state.activeTab.ordinal,
+                        onSelect = { idx ->
+                            viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.entries[idx]))
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .testTag("floating-tab-bar")
+                            .onSizeChanged { bottomBarHeightPx = it.height },
+                    )
                 }
             }
         }
-
-        // Solid page-bg scrim under the floating pill bar (zero glass/blur) so scrolled rows fade cleanly instead of hard-slicing at the pill border.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(bottomClearance + 12.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.28f to colors.bg,
-                        1f to colors.bg,
-                    )
-                ),
-        )
-
-        FloatingPillTabBar(
-            items = tabItems,
-            selectedIndex = state.activeTab.ordinal,
-            onSelect = { idx ->
-                viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.entries[idx]))
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .testTag("floating-tab-bar")
-                .onSizeChanged { bottomBarHeightPx = it.height },
-        )
     }
 
     if (state.showPanelSheet) {

@@ -51,6 +51,11 @@ class AlertProcessor(
         forecastAt.remove(id)
     }
 
+    suspend fun forget(id: Long) = lock.withLock {
+        checkedAt.remove(id)
+        forecastAt.remove(id)
+    }
+
     suspend fun check(id: Long, snapshot: NodeSnapshotResult) = withContext(Dispatchers.IO) {
         if (snapshot.fromCache || snapshot.nodes.isEmpty()) return@withContext
         lock.withLock {
@@ -62,9 +67,18 @@ class AlertProcessor(
             val settings = prefs.preferencesFlow.first()
             if (!settings.notificationsEnabled || !AlertWorker.canPost(app)) return@withLock
             val nodes = snapshot.nodes.filter { it.panelId == id }
-            val config = AlertConfig(offlineMinutes = settings.alertOfflineMinutes,
-                offlineEnabled = settings.alertOfflineEnabled, highLoadEnabled = settings.alertHighLoadEnabled,
-                memThresholdPercent = 92, requireSustainedMemory = true, otherRulesEnabled = false)
+            val config = AlertConfig(
+                offlineMinutes = settings.alertOfflineMinutes,
+                cpuThresholdPercent = settings.cpuThresholdPercent,
+                memThresholdPercent = settings.memThresholdPercent,
+                dndEnabled = settings.dndEnabled,
+                dndStartHour = settings.dndStartHour,
+                dndEndHour = settings.dndEndHour,
+                offlineEnabled = settings.alertOfflineEnabled,
+                highLoadEnabled = settings.alertHighLoadEnabled,
+                requireSustainedMemory = true,
+                otherRulesEnabled = false,
+            )
             val checkTraffic = settings.alertTrafficEnabled &&
                 now - lastForecast !in 0L until 15 * 60_000L
             val risk = if (checkTraffic) forecast(id, nodes, now) else emptyMap()

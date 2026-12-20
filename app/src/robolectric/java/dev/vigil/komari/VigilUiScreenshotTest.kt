@@ -155,13 +155,22 @@ class VigilUiScreenshotTest {
             true
         }
         capture("07_duty_light")
-        val lightBmp = android.graphics.BitmapFactory.decodeFile(File(outDir, "07_duty_light.png").path)
-        val lightPx = lightBmp.getPixel(10, 10)
-        assertTrue(
-            "07_duty_light.png must have light background, got #${Integer.toHexString(lightPx)}",
-            android.graphics.Color.red(lightPx) > 200 && android.graphics.Color.green(lightPx) > 200,
+        assertBgPixel(
+            name = "07_duty_light",
+            predicate = { px -> android.graphics.Color.red(px) > 200 && android.graphics.Color.green(px) > 200 },
+            message = { px -> "07_duty_light.png must have light background, got #${Integer.toHexString(px)}" },
         )
-        lightBmp.recycle()
+
+        findExact("线路").performClick()
+        find("晚高峰报告").assertExists()
+        capture("12_routes_light")
+
+        findExact("流量").performClick()
+        find("按预计占比排序").assertExists()
+        capture("13_traffic_light")
+
+        findExact("值班").performClick()
+        find("tokyo-a2").assertExists()
 
         openPanelAndPick("OLED 纯黑")
         closePanel()
@@ -170,13 +179,28 @@ class VigilUiScreenshotTest {
             true
         }
         capture("08_duty_oled")
-        val oledBmp = android.graphics.BitmapFactory.decodeFile(File(outDir, "08_duty_oled.png").path)
-        val oledPx = oledBmp.getPixel(10, 10)
-        assertTrue(
-            "08_duty_oled.png must have pure black background, got #${Integer.toHexString(oledPx)}",
-            android.graphics.Color.red(oledPx) < 10 && android.graphics.Color.green(oledPx) < 10 && android.graphics.Color.blue(oledPx) < 10,
+        assertBgPixel(
+            name = "08_duty_oled",
+            predicate = { px ->
+                android.graphics.Color.red(px) < 10 &&
+                    android.graphics.Color.green(px) < 10 &&
+                    android.graphics.Color.blue(px) < 10
+            },
+            message = { px -> "08_duty_oled.png must have pure black background, got #${Integer.toHexString(px)}" },
         )
-        oledBmp.recycle()
+    }
+
+    private fun assertBgPixel(name: String, predicate: (Int) -> Boolean, message: (Int) -> String) {
+        // Roborazzi only writes PNGs when -Pscreenshot sets roborazzi.test.record=true.
+        if (System.getProperty("roborazzi.test.record") != "true") return
+        val bmp = android.graphics.BitmapFactory.decodeFile(File(outDir, "$name.png").path)
+            ?: error("$name.png missing while roborazzi.test.record=true")
+        try {
+            val px = bmp.getPixel(10, 10)
+            assertTrue(message(px), predicate(px))
+        } finally {
+            bmp.recycle()
+        }
     }
 
     @Test
@@ -195,5 +219,33 @@ class VigilUiScreenshotTest {
         findExact("流量").performClick()
         find("按预计占比排序").assertExists()
         capture("11_traffic_narrow_largefont")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w960dp-h720dp-xxhdpi")
+    fun captureTabletLightDualPane() {
+        enterDemo()
+        openPanelAndPick("浅色")
+        closePanel()
+        capture("14_tablet_light")
+    }
+
+    @Test
+    fun captureDemoTerminalScreens() {
+        enterDemo()
+        openPanelAndPick("深色")
+        closePanel()
+        openPanelAndPick("单机仪表")
+        find("tokyo-b1 运行正常").assertExists()
+        compose.onNodeWithTag("header-terminal-button").performClick()
+        find("演示 · 本地模拟").assertExists()
+        capture("15_terminal_dark")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        find("tokyo-b1 运行正常").assertExists()
+        openPanelAndPick("浅色")
+        closePanel()
+        compose.onNodeWithTag("header-terminal-button").performClick()
+        find("演示 · 本地模拟").assertExists()
+        capture("16_terminal_light")
     }
 }

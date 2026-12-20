@@ -116,7 +116,7 @@ class RoutesViewModel(private val repository: NodeRepository) : ViewModel() {
     fun load(request: RoutesRequest, refresh: Boolean = false) {
         val now = System.currentTimeMillis()
         val old = state.value.takeIf { it.request == request }
-        if (old != null && !refresh && (old.loading || now - old.windowEnd in 0L..300_000L)) return
+        if (old != null && !refresh && (old.loading || (old.failed == 0 && now - old.windowEnd in 0L..300_000L))) return
         job?.cancel()
         if (cachedRequest != request) {
             historiesByUuid = emptyMap()
