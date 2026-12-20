@@ -343,7 +343,7 @@ fun NodeDetailScreen(
                 MetricChartRow(
                     label = if (english) "NET" else "网络",
                     valueText = if (inVal == null || outVal == null) stringResource(R.string.detail_no_data)
-                        else "↓${Formatters.speedCompact(inVal)} ↑${Formatters.speedCompact(outVal)}",
+                        else "↓${Formatters.speedCompact(inVal)}/s ↑${Formatters.speedCompact(outVal)}/s",
                     primaryValues = s.netIn,
                     secondaryValues = s.netOut,
                     timestampsMs = s.timestampsMs,
@@ -415,20 +415,24 @@ fun NodeDetailScreen(
                             style = VigilTextStyles.BodyStrong,
                             color = accent,
                         )
-                        Text(
-                            text = evt.detail,
-                            style = VigilTextStyles.MonoSmall,
-                            color = colors.inkMuted,
-                            modifier = Modifier.width(104.dp),
-                        )
-                        Text(
-                            text = evt.title,
-                            style = VigilTextStyles.Body,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = evt.title,
+                                style = VigilTextStyles.Body,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (evt.detail.isNotBlank()) {
+                                Text(
+                                    text = evt.detail,
+                                    style = VigilTextStyles.MonoSmall,
+                                    color = colors.inkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                     HairlineDivider()
                 }

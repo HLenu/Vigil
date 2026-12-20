@@ -125,6 +125,7 @@
     <string name="routes_uncertain">Too few samples, mismatched hours or cached results. No verdict.</string>
     <string name="routes_detail">Details ›</string>
     <string name="routes_samples">Probes %1$d  ·  Hourly coverage %2$d/24</string>
+    <string name="routes_samples_6h">Probes %1$d  ·  15-min coverage %2$d/24</string>
     <string name="routes_cached">Cached details · %1$s</string>
     <string name="duty_stale">Current status unknown</string>
     <string name="duty_unavailable">Could not load nodes. Check the connection or sign in again.</string>

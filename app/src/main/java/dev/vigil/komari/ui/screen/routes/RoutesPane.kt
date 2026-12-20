@@ -449,7 +449,11 @@ private fun RoutePlotCard(
 
         Spacer(Modifier.height(2.dp))
         Text(
-            text = stringResource(R.string.routes_samples, row.stats.attempts, row.stats.coveredBuckets),
+            text = stringResource(
+                if (windowHours <= 6) R.string.routes_samples_6h else R.string.routes_samples,
+                row.stats.attempts,
+                row.stats.coveredBuckets,
+            ),
             style = VigilTextStyles.Caption,
             color = colors.inkMuted,
         )

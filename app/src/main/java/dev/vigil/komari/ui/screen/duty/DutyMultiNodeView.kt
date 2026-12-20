@@ -601,7 +601,8 @@ internal fun CompactDutyNodeRow(
                 val metaText = when {
                     !node.hasStatus -> stringResource(R.string.timeline_unmonitored)
                     isSilenced -> if (english) "Silenced · ${attentionHint.orEmpty()}" else "维护静默 · ${attentionHint.orEmpty()}"
-                    attentionSeverity != null && !attentionHint.isNullOrBlank() -> attentionHint
+                    attentionSeverity != null && !attentionHint.isNullOrBlank() ->
+                        attentionHint.replace(" · 均值 ", "\n均值 ")
                     node.isOnline -> buildString {
                         if (node.group.isNotBlank()) append(node.group)
                         if (node.netIn > 0L) {

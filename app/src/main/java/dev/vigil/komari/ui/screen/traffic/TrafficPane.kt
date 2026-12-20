@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -613,12 +614,14 @@ private fun RenewalPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("ledger-summary") {
-            QuietOutlinedButton(stringResource(R.string.ledger_back), back)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QuietOutlinedButton("‹ " + stringResource(R.string.ledger_back), back)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.ledger_title), style = VigilTextStyles.BodyStrong, color = colors.ink)
+            }
             Spacer(Modifier.height(12.dp))
             VigilSurfaceCard(contentPadding = PaddingValues(16.dp)) {
-                Text(stringResource(R.string.ledger_title), style = VigilTextStyles.StatusHeadline, color = colors.ink)
                 if (stale) Hint(stringResource(R.string.traffic_stale), true)
-                Spacer(Modifier.height(10.dp))
                 Hint(stringResource(R.string.ledger_monthly))
                 Text(totals(ledger.monthly), style = VigilTextStyles.MonoStrong, color = colors.ink)
                 Spacer(Modifier.height(8.dp))
