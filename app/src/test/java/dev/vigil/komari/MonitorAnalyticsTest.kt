@@ -140,7 +140,9 @@ class MonitorAnalyticsTest {
     @Test
     fun privacyMask_hidesDomainsAndIps() {
         assertEquals("s***.example", PrivacyMask.maskDomainOrUrl("status.example", true))
-        assertEquals("https://s***.com/path", PrivacyMask.maskDomainOrUrl("https://status.example.com/path", true))
+        assertEquals("https://s***.com", PrivacyMask.maskDomainOrUrl("https://user@status.example.com/private?k=hidden#path", true))
+        assertEquals("•••", PrivacyMask.maskIpAddress("bad.example.com.value", true))
+        assertEquals("https://s***.com", PrivacyMask.maskDomainOrUrl("https://status.example.com/path", true))
         assertEquals("203.•••.•••.42", PrivacyMask.maskIpAddress("203.0.113.42", true))
         assertEquals("2001:•••:•••", PrivacyMask.maskIpAddress("2001:db8::42", true))
         assertEquals("203.0.113.42", PrivacyMask.maskIpAddress("203.0.113.42", false))

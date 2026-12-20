@@ -82,10 +82,10 @@
     <string name="detail_routes">线路</string>
     <string name="detail_traffic">本月流量</string>
     <string name="detail_info">节点信息</string>
-    <string name="detail_ip_hint">长按显示完整 IP</string>
+    <string name="detail_ip_hint">长按显示 15 秒</string>
     <string name="detail_snippets">片段</string>
     <string name="detail_more">更多</string>
-    <string name="detail_copy_ip">复制 IP</string>
+    <string name="detail_copy_ip">复制 %1$s</string>
     <string name="detail_ip_copied">已复制 IP</string>
     <string name="detail_action_disabled_offline">节点离线，终端不可用</string>
     <string name="detail_action_disabled_guest">游客模式不可用终端</string>
@@ -236,4 +236,19 @@
     <string name="lock_reason">请通过系统身份验证后查看监控数据。</string>
     <string name="lock_settings">打开系统安全设置</string>
     <string name="lock_explain">离开应用后需重新验证。开启后禁止应用截图，桌面小组件和通知隐藏监控内容。</string>
+    <string name="ledger_title">续费与成本</string>
+    <string name="ledger_back">返回流量</string>
+    <string name="ledger_monthly">月均成本估算</string>
+    <string name="ledger_this_month">本月剩余待续费估算</string>
+    <string name="ledger_rules">按面板币种分别统计。已过期、价格非正、缺少币种或周期的节点不计入合计。月均按周期折算，非整月周期按本月天数计算。待续费只统计本月内下一次到期，实际扣款以服务商为准。</string>
+    <string name="ledger_due">7 天内到期 %1$d 台 · 已过期 %2$d 台</string>
+    <string name="ledger_months">每 %1$d 个月</string>
+    <string name="ledger_days">每 %1$d 天</string>
+    <string name="ledger_no_cycle">无有效周期</string>
+    <string name="ledger_no_amount">免费或价格未设置</string>
+    <string name="ledger_no_currency">%1$s（未标明币种）</string>
+    <string name="ledger_no_date">无到期时间</string>
+    <string name="ledger_expired">已于 %1$s 到期</string>
+    <string name="ledger_expires">%1$s 到期</string>
+    <string name="address_hide">点按隐藏</string>
 </resources>

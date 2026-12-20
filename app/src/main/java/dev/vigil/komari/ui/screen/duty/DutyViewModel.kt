@@ -49,6 +49,7 @@ class DutyViewModel(
     private var closing = false
     private var refreshJob: Job? = null
     private var initialJob: Job? = null
+    private var readyForLive = false
     private var archiveJob: Job? = null
     private var liveJob: Job? = null
     private var metaJob: Job? = null
@@ -282,6 +283,8 @@ class DutyViewModel(
             )
             setState { copy(isLoading = false) }
 
+            // Panel and pin observers are children of initialJob and outlive initial refresh.
+            readyForLive = true
             if (!refreshed.fromCache) syncArchive()
 
             startLive(active)
@@ -296,7 +299,7 @@ class DutyViewModel(
             return
         }
         val panel = currentState.panel ?: return
-        if (panel.isDemo || closing || initialJob?.isActive == true) return
+        if (panel.isDemo || closing || !readyForLive) return
         startLive(panel)
         if (System.currentTimeMillis() - currentState.lastUpdatedMs >= 30_000L) {
             setState { copy(fromCache = true) }
@@ -514,9 +517,14 @@ class DutyViewModel(
             if (uuid != null) onEvent(DutyContract.Event.OpenNode(uuid))
             return
         }
+        closing = true
         viewModelScope.launch {
-            if (closing || !panelRepository.activatePanel(id)) return@launch
-            closing = true
+            if (!panelRepository.activatePanel(id)) {
+                closing = false
+                if (visible && readyForLive) startLive(current)
+                return@launch
+            }
+            initialJob?.cancel()
             liveJob?.cancel()
             refreshJob?.cancel()
             archiveJob?.cancel()
@@ -527,6 +535,7 @@ class DutyViewModel(
     }
 
     private fun disconnect() {
+        if (closing) return
         closing = true
         initialJob?.cancel()
         refreshJob?.cancel()

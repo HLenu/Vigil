@@ -41,6 +41,11 @@ fun TrafficPane(
     onRefresh: () -> Unit,
     viewModel: TrafficViewModel = koinViewModel(),
 ) {
+    var showLedger by androidx.compose.runtime.saveable.rememberSaveable(panel.id) { mutableStateOf(false) }
+    if (showLedger) {
+        RenewalPane(nodes, stale, { showLedger = false }, onOpenNode)
+        return
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val status by viewModel.sync.collectAsStateWithLifecycle()
     val syncing = status.panelId == panel.id && status.running
@@ -73,6 +78,10 @@ fun TrafficPane(
                         viewModel.refresh(panel, nodes)
                     }, enabled = !syncing)
                 }
+            }
+            if (nodes.isNotEmpty()) {
+                QuietOutlinedButton(stringResource(R.string.ledger_title), { showLedger = true },
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp))
             }
             if (nodes.isEmpty()) Hint(stringResource(R.string.duty_empty))
             if (state.failed) Hint(stringResource(R.string.traffic_failed), true)
@@ -264,4 +273,79 @@ private fun PolicyDialog(report: TrafficReport, onDismiss: () -> Unit, save: (Tr
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.traffic_cancel)) } },
     )
+}
+
+private fun BigDecimal.money(): String {
+    val scale = maxOf(2, stripTrailingZeros().scale().coerceAtMost(6))
+    return setScale(scale, java.math.RoundingMode.HALF_UP).stripTrailingZeros().let {
+        if (it.scale() < 2) it.setScale(2).toPlainString() else it.toPlainString()
+    }
+}
+
+@Composable
+private fun RenewalPane(nodes: List<Node>, stale: Boolean, back: () -> Unit, open: (String) -> Unit) {
+    val colors = VigilThemeTokens.colors
+    var clock by remember { mutableStateOf(java.time.Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            clock = java.time.Instant.now()
+        }
+    }
+    val zone = java.time.ZoneId.systemDefault()
+    val ledger = remember(nodes, clock, zone) { renewalLedger(nodes, clock, zone) }
+    fun totals(values: Map<String, BigDecimal>) = values.entries.joinToString("   ·   ") {
+        "${it.key} ${it.value.money()}"
+    }.ifEmpty { "—" }
+    androidx.activity.compose.BackHandler(onBack = back)
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = VigilMetrics.PagePadding)) {
+        item {
+            QuietOutlinedButton(stringResource(R.string.ledger_back), back)
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.ledger_title), style = VigilTextStyles.StatusHeadline, color = colors.ink)
+            if (stale) Hint(stringResource(R.string.traffic_stale), true)
+            Spacer(Modifier.height(12.dp))
+            Hint(stringResource(R.string.ledger_monthly))
+            Text(totals(ledger.monthly), style = VigilTextStyles.BodyStrong, color = colors.ink)
+            Spacer(Modifier.height(8.dp))
+            Hint(stringResource(R.string.ledger_this_month))
+            Text(totals(ledger.remaining), style = VigilTextStyles.BodyStrong, color = colors.ink)
+            Spacer(Modifier.height(8.dp))
+            Hint(stringResource(R.string.ledger_rules))
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.ledger_due, ledger.rows.count { it.soon }, ledger.rows.count { it.expired }),
+                style = VigilTextStyles.BodyStrong, color = colors.ink)
+            Spacer(Modifier.height(8.dp))
+            HairlineDivider()
+        }
+        items(ledger.rows, key = { it.node.uuid }) { row ->
+            Column(Modifier.fillMaxWidth().clickable { open(row.node.uuid) }.padding(vertical = 12.dp)) {
+                Text(row.node.name, style = VigilTextStyles.BodyStrong, color = colors.ink)
+                val cycle = when {
+                    row.months != null -> stringResource(R.string.ledger_months, row.months)
+                    row.node.billingCycle > 0 -> stringResource(R.string.ledger_days, row.node.billingCycle)
+                    else -> stringResource(R.string.ledger_no_cycle)
+                }
+                val cost = when {
+                    row.price == null -> stringResource(R.string.ledger_no_amount)
+                    row.currency.isBlank() -> stringResource(R.string.ledger_no_currency, row.price.money())
+                    else -> "${row.currency} ${row.price.money()}"
+                }
+                Hint("$cost    ·    $cycle")
+                val date = row.expiry?.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                val label = when {
+                    date == null -> stringResource(R.string.ledger_no_date)
+                    row.expired -> stringResource(R.string.ledger_expired, date)
+                    else -> stringResource(R.string.ledger_expires, date)
+                }
+                Text(label, style = VigilTextStyles.Caption, color = when {
+                    row.expired -> colors.crit
+                    row.soon -> colors.warn
+                    else -> colors.inkMuted
+                })
+            }
+            HairlineDivider()
+        }
+        item { Spacer(Modifier.height(32.dp)) }
+    }
 }

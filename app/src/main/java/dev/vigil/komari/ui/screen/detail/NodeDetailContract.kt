@@ -41,7 +41,6 @@ object NodeDetailContract {
         val selectedEventId: String? = null,
         val isPinned: Boolean = false,
         val isSilenced: Boolean = false,
-        val revealIp: Boolean = false,
         val isLoading: Boolean = true,
         val fromCache: Boolean = false,
         val liveStale: Boolean = false,
@@ -55,7 +54,6 @@ object NodeDetailContract {
         data class SelectEvent(val event: DerivedEvent) : Event
         data object TogglePin : Event
         data object ToggleSilence : Event
-        data object ToggleRevealIp : Event
         data object Refresh : Event
     }
 

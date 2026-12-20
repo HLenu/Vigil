@@ -82,10 +82,10 @@
     <string name="detail_routes">Routes</string>
     <string name="detail_traffic">Monthly traffic</string>
     <string name="detail_info">Node info</string>
-    <string name="detail_ip_hint">Long press to reveal IP</string>
+    <string name="detail_ip_hint">Hold to reveal for 15 seconds</string>
     <string name="detail_snippets">Snippets</string>
     <string name="detail_more">More</string>
-    <string name="detail_copy_ip">Copy IP</string>
+    <string name="detail_copy_ip">Copy %1$s</string>
     <string name="detail_ip_copied">IP copied</string>
     <string name="detail_action_disabled_offline">Node offline — terminal unavailable</string>
     <string name="detail_action_disabled_guest">Guest mode — terminal disabled</string>
@@ -236,4 +236,19 @@
     <string name="lock_reason">Authenticate on this device to view monitoring data.</string>
     <string name="lock_settings">Open security settings</string>
     <string name="lock_explain">Authenticate again when returning. App lock blocks screenshots and hides monitoring details in widgets and notifications.</string>
+    <string name="ledger_title">Renewals and costs</string>
+    <string name="ledger_back">Back to traffic</string>
+    <string name="ledger_monthly">Estimated monthly cost</string>
+    <string name="ledger_this_month">Next renewals left this month</string>
+    <string name="ledger_rules">Totals are per currency. Expired plans and plans without a positive price, currency or cycle are excluded. Daily cycles use the length of this month. Only the next expiry this month counts toward estimated renewals. Check your provider for actual charges.</string>
+    <string name="ledger_due">Due in 7 days · %1$d    Expired · %2$d</string>
+    <string name="ledger_months">Every %1$d mo</string>
+    <string name="ledger_days">Every %1$d d</string>
+    <string name="ledger_no_cycle">No recurring cycle</string>
+    <string name="ledger_no_amount">Free or unpriced</string>
+    <string name="ledger_no_currency">%1$s (currency missing)</string>
+    <string name="ledger_no_date">No expiry date</string>
+    <string name="ledger_expired">Expired %1$s</string>
+    <string name="ledger_expires">Expires %1$s</string>
+    <string name="address_hide">Tap to hide</string>
 </resources>

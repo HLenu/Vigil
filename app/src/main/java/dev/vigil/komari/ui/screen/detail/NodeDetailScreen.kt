@@ -1,6 +1,7 @@
 package dev.vigil.komari.ui.screen.detail
 
-import android.content.ClipData
+import dev.vigil.komari.ui.privacy.ProtectedAddress
+import dev.vigil.komari.ui.privacy.sensitiveClip
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
@@ -88,6 +89,8 @@ fun NodeDetailScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     val copiedMsg = stringResource(R.string.detail_ip_copied)
     val node = state.node
+    val addresses = listOf("IPv4" to node?.ipv4.orEmpty(), "IPv6" to node?.ipv6.orEmpty())
+        .filter { it.second.isNotBlank() }
     val measured = node?.takeIf { it.hasStatus }
     val s = state.series
     val scrub = state.scrubIndex
@@ -161,14 +164,18 @@ fun NodeDetailScreen(
                             viewModel.onEvent(NodeDetailContract.Event.ToggleSilence)
                         },
                     )
-                    if (!node?.ipv4.isNullOrBlank()) {
+                    for ((label, address) in addresses) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.detail_copy_ip)) },
+                            text = { Text(stringResource(R.string.detail_copy_ip, label)) },
                             onClick = {
                                 moreMenuOpen = false
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("ip", node.ipv4))
-                                Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                                if (cm != null) {
+                                    cm.setPrimaryClip(sensitiveClip(label, address))
+                                    if (android.os.Build.VERSION.SDK_INT < 33) {
+                                        Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
                         )
                     }
@@ -483,25 +490,8 @@ fun NodeDetailScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     SectionHeader(label = stringResource(R.string.detail_info))
-                    if (node.ipv4.isNotBlank()) {
-                        val shownIp = if (state.revealIp) node.ipv4 else Formatters.maskIp(node.ipv4)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {},
-                                    onLongClick = { viewModel.onEvent(NodeDetailContract.Event.ToggleRevealIp) },
-                                )
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(text = "IPv4", style = VigilTextStyles.Caption, color = colors.inkMuted)
-                            Text(
-                                text = "$shownIp (${stringResource(R.string.detail_ip_hint)})",
-                                style = VigilTextStyles.MonoSmall,
-                                color = colors.ink,
-                            )
-                        }
+                    for ((label, address) in addresses) {
+                        ProtectedAddress(label, address)
                         HairlineDivider()
                     }
                     if (!node.expiredAt.isNullOrBlank()) {

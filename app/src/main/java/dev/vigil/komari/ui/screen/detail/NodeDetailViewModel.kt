@@ -79,7 +79,6 @@ class NodeDetailViewModel(
             }
             NodeDetailContract.Event.TogglePin -> togglePin()
             NodeDetailContract.Event.ToggleSilence -> toggleSilence()
-            NodeDetailContract.Event.ToggleRevealIp -> setState { copy(revealIp = !revealIp) }
             NodeDetailContract.Event.Refresh -> load(currentState.timeRange, forceRefreshNode = true)
         }
     }
@@ -199,9 +198,7 @@ class NodeDetailViewModel(
     fun setVisible(value: Boolean) {
         visible = value
         liveStatusJob?.cancel()
-        if (!value) {
-            setState { copy(revealIp = false) }
-        } else currentState.panel?.let { startLive(it) }
+        if (value) currentState.panel?.let { startLive(it) }
     }
 
     private fun startLive(panel: PanelInstance) {

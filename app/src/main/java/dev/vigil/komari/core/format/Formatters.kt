@@ -111,17 +111,6 @@ object Formatters {
         }
     }
 
-    fun maskIp(ip: String): String {
-        if (ip.isBlank()) return "•••"
-        return if (ip.contains(":")) {
-            val prefix = ip.split(":").take(2).joinToString(":")
-            "$prefix:•••:•••"
-        } else {
-            val parts = ip.split(".")
-            if (parts.size == 4) "${parts[0]}.•••.•••.${parts[3]}" else "•••"
-        }
-    }
-
     fun parseIsoToEpochMs(raw: String): Long? {
         if (raw.isBlank()) return null
         return runCatching { Instant.parse(raw).toEpochMilli() }

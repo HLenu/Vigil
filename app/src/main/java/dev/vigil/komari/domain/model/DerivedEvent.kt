@@ -47,29 +47,26 @@ data class NodeAttentionItem(
 object PrivacyMask {
     fun maskDomainOrUrl(raw: String, enabled: Boolean): String {
         if (!enabled || raw.isBlank()) return raw
-        val hasScheme = raw.contains("://")
-        val scheme = if (hasScheme) raw.substringBefore("://") + "://" else ""
-        val rest = if (hasScheme) raw.substringAfter("://") else raw
-        val hostPart = rest.substringBefore("/")
-        val pathPart = if (rest.contains("/")) "/" + rest.substringAfter("/") else ""
-        val maskedHost = hostPart.split(".").let { parts ->
-            if (parts.size >= 2) {
-                parts.first().take(1) + "***." + parts.last()
-            } else {
-                hostPart.take(1) + "***"
-            }
+        val candidate = if ("://" in raw) raw else "https://$raw"
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return "•••"
+        val host = uri.host?.removeSurrounding("[", "]") ?: return "•••"
+        val scheme = if ("://" in raw && uri.scheme in setOf("https", "http")) uri.scheme + "://" else ""
+        val masked = when {
+            ':' in host || host.all { it.isDigit() || it == '.' } -> maskIpAddress(host, true)
+            '.' in host -> host.take(1) + "***." + host.substringAfterLast('.')
+            else -> host.take(1) + "***"
         }
-        return "$scheme$maskedHost$pathPart"
+        return scheme + masked
     }
 
     fun maskIpAddress(raw: String, enabled: Boolean): String {
         if (!enabled || raw.isBlank()) return raw
-        return if (raw.contains(":")) {
-            val parts = raw.split(":")
-            if (parts.size >= 2) "${parts[0]}:•••:•••" else "•••"
-        } else {
-            val parts = raw.split(".")
-            if (parts.size == 4) "${parts[0]}.•••.•••.${parts[3]}" else "•••"
+        if (':' in raw) {
+            val prefix = raw.substringBefore(':')
+            return if (prefix.matches(Regex("[0-9A-Fa-f]{1,4}"))) "$prefix:•••:•••" else "•••"
         }
+        val parts = raw.split('.')
+        return if (parts.size == 4 && parts.all { it.length in 1..3 && it.all(Char::isDigit) && it.toIntOrNull() in 0..255 })
+            "${parts.first()}.•••.•••.${parts.last()}" else "•••"
     }
 }

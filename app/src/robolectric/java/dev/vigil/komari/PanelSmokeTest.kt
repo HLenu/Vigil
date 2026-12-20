@@ -8,7 +8,8 @@ import dev.vigil.komari.data.local.entity.PanelEntity
 import dev.vigil.komari.domain.model.*
 import dev.vigil.komari.domain.repository.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -43,6 +44,12 @@ class PanelSmokeTest {
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             find("test-node-1").assertExists()
+            compose.waitUntil(10_000L) { TestNodes.active == 1 }
+            val previousStarts = TestNodes.starts
+            it.moveToState(Lifecycle.State.CREATED)
+            compose.waitUntil(10_000L) { TestNodes.active == 0 }
+            it.moveToState(Lifecycle.State.RESUMED)
+            compose.waitUntil(10_000L) { TestNodes.active == 1 && TestNodes.starts > previousStarts }
             find("◎ 面板").performClick()
             find("查看全部面板").performScrollTo().performClick()
             find("Panel B  ›").performScrollTo().performClick()
@@ -68,7 +75,17 @@ class PanelSmokeTest {
                 .copy(uuid = "same", panelId = panel.id, name = "test-node-${panel.id}")
             return NodeSnapshotResult(listOf(node), now, false)
         }
-        override fun observeLiveStatuses(panel: PanelInstance, pollIntervalMs: Long) = emptyFlow<Map<String, Node>>()
+        @Volatile var starts = 0
+        @Volatile var active = 0
+        override fun observeLiveStatuses(panel: PanelInstance, pollIntervalMs: Long) = flow<Map<String, Node>> {
+            starts++
+            active++
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                active--
+            }
+        }
         override suspend fun loadRouteHistory(panel: PanelInstance, nodeUuid: String, windowEndMs: Long) =
             PingHistory(emptyList(), emptyList())
         override suspend fun loadNodeHistory(panel: PanelInstance, nodeUuid: String, hours: Int) =

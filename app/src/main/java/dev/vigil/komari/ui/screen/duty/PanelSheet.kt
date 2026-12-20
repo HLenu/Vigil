@@ -77,11 +77,7 @@ fun PanelSheet(
                     color = colors.ink,
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = panel.baseUrl,
-                    style = VigilTextStyles.MonoSmall,
-                    color = colors.inkMuted,
-                )
+                dev.vigil.komari.ui.privacy.ProtectedAddress("URL", panel.baseUrl, url = true)
                 Spacer(Modifier.height(12.dp))
                 SectionHeader(label = stringResource(R.string.sheet_capabilities))
                 val caps = panel.capabilities

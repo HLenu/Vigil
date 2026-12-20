@@ -18,7 +18,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "zh-rCN-w411dp-h891dp")
 class LockSmokeTest {
-    @org.junit.After fun closeApplication() = org.koin.core.context.stopKoin()
+    @org.junit.After fun closeApplication() {
+        try {
+            val prefs = GlobalContext.get().get<UserPreferencesRepository>()
+            runBlocking(Dispatchers.IO) { prefs.setAppLock(false) }
+        } finally {
+            org.koin.core.context.stopKoin()
+        }
+    }
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test fun protectedLaunchAndRecreationNeverExposeNavigation() {
