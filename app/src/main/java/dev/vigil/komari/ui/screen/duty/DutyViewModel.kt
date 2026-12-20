@@ -73,6 +73,14 @@ class DutyViewModel(
     override fun onEvent(event: DutyContract.Event) {
         when (event) {
             is DutyContract.Event.TabSelected -> setState { copy(activeTab = event.tab, showTimeline = false) }
+            is DutyContract.Event.OpenRouteFromSummary -> setState {
+                copy(
+                    activeTab = DutyTab.ROUTES,
+                    showTimeline = false,
+                    pendingRouteJump = event.taskName to event.nodeUuid,
+                )
+            }
+            DutyContract.Event.ConsumeRouteJump -> setState { copy(pendingRouteJump = null) }
             is DutyContract.Event.SetTimeline -> setState { copy(showTimeline = event.visible) }
             DutyContract.Event.Refresh -> refreshNow()
             is DutyContract.Event.SearchChanged -> setState { copy(searchQuery = event.query) }
@@ -175,7 +183,9 @@ class DutyViewModel(
         previousOnlineByUuid = emptyMap()
         trends.clear()
         val now = System.currentTimeMillis()
-        val panel = DemoFixtures.demoPanel(now)
+        val isStaleDemo = scenario == DemoScenario.MULTI_STALE
+        val snapshotTime = if (isStaleDemo) now - 42 * 60_000L else now
+        val panel = DemoFixtures.demoPanel(snapshotTime)
         val nodes = DemoFixtures.nodesFor(scenario, now)
         val events = DemoFixtures.eventsFor(scenario, now)
         val sparklines = nodes.associate { node ->
@@ -185,7 +195,9 @@ class DutyViewModel(
                 else (node.cpuUsage + sin((idx + seed) * 0.7) * 6.0).coerceIn(1.0, 99.0)
             }
         }
-        val healthyAgg = List(24) { HealthBucketState.NORMAL }
+        val healthyAgg = List(24) {
+            if (isStaleDemo) HealthBucketState.NO_DATA else HealthBucketState.NORMAL
+        }
         val routeBars = nodes.firstOrNull()?.latestPings?.associate { ping ->
             ping.taskKey to List(24) { idx ->
                 when {
@@ -219,8 +231,8 @@ class DutyViewModel(
                 singleNodeRouteBars = routeBars,
                 isLoading = false,
                 isRefreshing = false,
-                fromCache = false,
-                lastUpdatedMs = now - 35_000L,
+                fromCache = isStaleDemo,
+                lastUpdatedMs = if (isStaleDemo) snapshotTime else now,
                 errorMessage = null,
             )
         }

@@ -94,6 +94,25 @@ data class RecommendedNodeResult(
     val score: Double,
 )
 
+data class EveningPeakComparison(
+    val peakSamples: Int,
+    val peakP50Ms: Double?,
+    val peakP95Ms: Double?,
+    val peakLossPercent: Double?,
+    val offPeakSamples: Int,
+    val offPeakP50Ms: Double?,
+    val offPeakP95Ms: Double?,
+    val offPeakLossPercent: Double?,
+    val worstHourLabel: String?,
+    val isDegraded: Boolean,
+)
+
+data class RateBucketPoint(
+    val timestampMs: Long,
+    val downBytesPerSec: Double?,
+    val upBytesPerSec: Double?,
+)
+
 object MonitorAnalytics {
 
     // Compatibility-only fallback for legacy Komari tags; local panel/node settings take precedence.
@@ -305,6 +324,121 @@ object MonitorAnalytics {
         if (trimmed.isEmpty()) return null
         return runCatching { Instant.parse(trimmed) }.getOrNull()
             ?: runCatching { OffsetDateTime.parse(trimmed).toInstant() }.getOrNull()
+    }
+
+    /**
+     * Compares evening peak (local 20:00–23:00) against off-peak samples inside the window.
+     * Matches Komari semantics: 0 ms is success; negative values alone signal loss.
+     */
+    fun computeEveningPeakReport(
+        records: List<PingRecord>,
+        nowMs: Long,
+        windowHours: Int,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): EveningPeakComparison {
+        val startMs = nowMs - windowHours.coerceAtLeast(1) * 3_600_000L
+        val parsed = records.mapNotNull { rec ->
+            if (!rec.value.isFinite()) return@mapNotNull null
+            parseIsoInstant(rec.time)?.toEpochMilli()?.let { ts ->
+                if (ts in startMs..nowMs) ts to rec.value else null
+            }
+        }
+        val peak = parsed.filter { (ts, _) ->
+            Instant.ofEpochMilli(ts).atZone(zoneId).hour in 20..22
+        }
+        val offPeak = parsed.filter { (ts, _) ->
+            Instant.ofEpochMilli(ts).atZone(zoneId).hour !in 20..22
+        }
+
+        val peakOk = peak.map { it.second }.filter { it >= 0.0 }.sorted()
+        val peakFails = peak.count { it.second < 0.0 }
+        val peakP50 = if (peakOk.isNotEmpty()) percentile(peakOk, 0.50) else null
+        val peakP95 = if (peakOk.isNotEmpty()) percentile(peakOk, 0.95) else null
+        val peakLoss = if (peak.isNotEmpty()) peakFails.toDouble() / peak.size * 100.0 else null
+
+        val offOk = offPeak.map { it.second }.filter { it >= 0.0 }.sorted()
+        val offFails = offPeak.count { it.second < 0.0 }
+        val offP50 = if (offOk.isNotEmpty()) percentile(offOk, 0.50) else null
+        val offP95 = if (offOk.isNotEmpty()) percentile(offOk, 0.95) else null
+        val offLoss = if (offPeak.isNotEmpty()) offFails.toDouble() / offPeak.size * 100.0 else null
+
+        val worstHourLabel = peak
+            .groupBy { (ts, _) -> Instant.ofEpochMilli(ts).atZone(zoneId).hour }
+            .maxByOrNull { (_, entries) ->
+                val ok = entries.map { it.second }.filter { it >= 0.0 }.sorted()
+                val loss = entries.count { it.second < 0.0 }.toDouble() / entries.size * 100.0
+                val p95 = if (ok.isNotEmpty()) percentile(ok, 0.95) else 0.0
+                loss * 10.0 + p95
+            }
+            ?.key
+            ?.let { h -> String.format("%02d:00", h) }
+
+        val degraded = peak.size >= 2 && (
+            (peakLoss ?: 0.0) >= 5.0 ||
+                (peakP95 != null && offP95 != null && offP95 > 0.0 && peakP95 >= offP95 * 1.5 && peakP95 - offP95 >= 20.0)
+            )
+
+        return EveningPeakComparison(
+            peakSamples = peak.size,
+            peakP50Ms = peakP50,
+            peakP95Ms = peakP95,
+            peakLossPercent = peakLoss,
+            offPeakSamples = offPeak.size,
+            offPeakP50Ms = offP50,
+            offPeakP95Ms = offP95,
+            offPeakLossPercent = offLoss,
+            worstHourLabel = worstHourLabel,
+            isDegraded = degraded,
+        )
+    }
+
+    /**
+     * Bins real LoadRecord netIn/netOut rate samples into uniform buckets across nodes.
+     * Buckets with zero samples remain null so charts draw hatched missing gaps without interpolation.
+     */
+    fun aggregateTrafficRateSeries(
+        recordsByNode: Map<String, List<LoadRecord>>,
+        nowMs: Long,
+        windowHours: Int = 24,
+        bucketCount: Int = 24,
+    ): List<RateBucketPoint> {
+        if (recordsByNode.values.all { it.isEmpty() }) return emptyList()
+        val count = bucketCount.coerceAtLeast(1)
+        val windowMs = windowHours.coerceAtLeast(1) * 3_600_000L
+        val startMs = nowMs - windowMs
+        val bucketMs = windowMs / count
+
+        val parsedByNode = recordsByNode.mapValues { (_, list) ->
+            list.mapNotNull { rec ->
+                parseIsoInstant(rec.time)?.toEpochMilli()?.let { ts ->
+                    if (ts in startMs..nowMs) Triple(ts, rec.netIn.coerceAtLeast(0L), rec.netOut.coerceAtLeast(0L)) else null
+                }
+            }
+        }
+        if (parsedByNode.values.all { it.isEmpty() }) return emptyList()
+
+        val result = ArrayList<RateBucketPoint>(count)
+        for (i in 0 until count) {
+            val bStart = startMs + i * bucketMs
+            val bEnd = if (i == count - 1) nowMs + 1 else bStart + bucketMs
+            var downSum = 0.0
+            var upSum = 0.0
+            var nodeCount = 0
+            for (samples in parsedByNode.values) {
+                val hits = samples.filter { it.first >= bStart && it.first < bEnd }
+                if (hits.isNotEmpty()) {
+                    downSum += hits.map { it.second.toDouble() }.average()
+                    upSum += hits.map { it.third.toDouble() }.average()
+                    nodeCount++
+                }
+            }
+            if (nodeCount == 0) {
+                result += RateBucketPoint(bStart, null, null)
+            } else {
+                result += RateBucketPoint(bStart, downSum, upSum)
+            }
+        }
+        return result
     }
 
     fun computeBillingWindow(today: LocalDate, resetDay: Int?): Pair<LocalDate, LocalDate> {

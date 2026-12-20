@@ -33,8 +33,10 @@ fun VigilTheme(
 
     val materialScheme = if (colors.isDark) {
         darkColorScheme(
-            primary = colors.ink,
-            onPrimary = colors.bg,
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            primaryContainer = colors.accentTint,
+            onPrimaryContainer = colors.accent,
             secondary = colors.inkMuted,
             onSecondary = colors.bg,
             background = colors.bg,
@@ -50,8 +52,10 @@ fun VigilTheme(
         )
     } else {
         lightColorScheme(
-            primary = colors.ink,
-            onPrimary = colors.bg,
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            primaryContainer = colors.accentTint,
+            onPrimaryContainer = colors.accent,
             secondary = colors.inkMuted,
             onSecondary = colors.bg,
             background = colors.bg,

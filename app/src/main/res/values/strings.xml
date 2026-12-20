@@ -251,4 +251,18 @@
     <string name="ledger_expired">已于 %1$s 到期</string>
     <string name="ledger_expires">%1$s 到期</string>
     <string name="address_hide">点按隐藏</string>
+    <string name="routes_peak_title">晚高峰报告（20:00–23:00）</string>
+    <string name="routes_peak_missing">窗口内无 20:00–23:00 采样（缺测）</string>
+    <string name="routes_direction_note">Komari 测量方向为「节点 → 目标」，不代表手机到节点延迟</string>
+    <string name="routes_all_nodes">全部节点</string>
+    <string name="routes_compare_hint">同尺度 · 同时间窗</string>
+    <string name="traffic_cycle_title">本周期用量</string>
+    <string name="traffic_live_title">实时速率</string>
+    <string name="traffic_cycle_chart_title">周期每日曲线</string>
+    <string name="traffic_nodes_title">节点明细</string>
+    <string name="traffic_reset_unknown">未配置</string>
+    <string name="traffic_quota_unknown">未设额度</string>
+    <string name="traffic_no_rate_fallback">暂无实时速率序列，先展示周期每日曲线</string>
+    <string name="traffic_no_series">暂无可用曲线数据</string>
+    <string name="duty_retry">重试</string>
 </resources>

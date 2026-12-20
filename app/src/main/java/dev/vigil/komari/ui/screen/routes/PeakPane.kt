@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.vigil.komari.R
 import dev.vigil.komari.data.local.ArchiveDao
@@ -29,7 +30,11 @@ import java.time.ZoneId
 
 @Composable
 internal fun PeakPane(
-    request: RoutesRequest, row: RouteRow, back: () -> Unit, archive: ArchiveDao = koinInject(),
+    request: RoutesRequest,
+    row: RouteRow,
+    back: () -> Unit,
+    bottomClearance: Dp = 96.dp,
+    archive: ArchiveDao = koinInject(),
 ) {
     BackHandler(onBack = back)
     val colors = VigilThemeTokens.colors
@@ -130,7 +135,7 @@ internal fun PeakPane(
                     QuietOutlinedButton(stringResource(R.string.peak_share_text), { export(false) }, Modifier.weight(1f), !sharing)
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(bottomClearance))
         }
     }
 }

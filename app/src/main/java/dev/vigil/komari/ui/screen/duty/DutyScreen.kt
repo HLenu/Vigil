@@ -1,34 +1,37 @@
 package dev.vigil.komari.ui.screen.duty
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -37,13 +40,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vigil.komari.R
 import dev.vigil.komari.core.format.Formatters
 import dev.vigil.komari.domain.model.DutyHomeMode
-import dev.vigil.komari.ui.components.HairlineDivider
-import dev.vigil.komari.ui.components.QuietBanner
-import dev.vigil.komari.ui.screen.traffic.TrafficPane
+import dev.vigil.komari.ui.components.FloatingPillTabBar
+import dev.vigil.komari.ui.components.FloatingTabItem
+import dev.vigil.komari.ui.components.VigilLargeHeader
+import dev.vigil.komari.ui.components.defaultTabIcons
 import dev.vigil.komari.ui.screen.routes.RoutesPane
 import dev.vigil.komari.ui.screen.routes.RoutesRequest
-import dev.vigil.komari.ui.theme.VigilMetrics
-import dev.vigil.komari.ui.theme.VigilTextStyles
+import dev.vigil.komari.ui.screen.traffic.TrafficPane
 import dev.vigil.komari.ui.theme.VigilThemeTokens
 import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
@@ -63,7 +66,17 @@ fun DutyScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = VigilThemeTokens.colors
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val english = state.languageTag.startsWith("en")
     val terminalProtoMsg = stringResource(R.string.duty_terminal_prototype_msg)
+
+    // Measure actual floating pill bar height so last row always clears it even under large font / 3-button nav.
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    val bottomClearance = with(density) {
+        if (bottomBarHeightPx > 0) bottomBarHeightPx.toDp() + 14.dp else 96.dp
+    }
+
+    val dutyListState = rememberLazyListState()
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.setVisible(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.setVisible(false) }
@@ -103,107 +116,117 @@ fun DutyScreen(
         }
     }
 
-    Column(
+    val now by produceState(System.currentTimeMillis(), state.isDemo) {
+        if (!state.isDemo) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(15_000L)
+            }
+        }
+    }
+    val stale = !state.isDemo && (state.fromCache ||
+        (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
+    val snapshot = if (stale) state.copy(fromCache = true) else state
+
+    val (headerTitle, headerSubtitle) = when (state.activeTab) {
+        DutyTab.DUTY -> {
+            val age = if (state.lastUpdatedMs > 0L) {
+                Formatters.relativeMinutes(state.lastUpdatedMs, now, english = english)
+            } else ""
+            val sub = buildList {
+                state.panel?.displayName?.takeIf { it.isNotBlank() }?.let(::add)
+                if (state.nodes.isNotEmpty()) {
+                    add(if (english) "${state.nodes.size} nodes" else "${state.nodes.size} 台")
+                }
+                if (snapshot.fromCache && age.isNotEmpty()) {
+                    add(if (english) "Cached $age" else "缓存 $age")
+                } else if (age.isNotEmpty()) {
+                    add(if (english) "Updated $age" else "$age 更新")
+                }
+            }.joinToString(" · ")
+            stringResource(R.string.tab_duty) to sub
+        }
+        DutyTab.ROUTES -> {
+            val sub = if (english) "Node → target · shared scale" else "节点 → 目标 · 同尺度比较"
+            stringResource(R.string.tab_routes) to sub
+        }
+        DutyTab.TRAFFIC -> {
+            val sub = if (snapshot.fromCache) {
+                if (english) "Billing cycle · cached" else "本周期 · 缓存"
+            } else {
+                if (english) "Billing cycle & live rate" else "周期额度与实时速率"
+            }
+            stringResource(R.string.tab_traffic) to sub
+        }
+    }
+
+    val (dutyIcon, routesIcon, trafficIcon) = defaultTabIcons()
+    val tabItems = listOf(
+        FloatingTabItem(
+            label = stringResource(R.string.tab_duty),
+            icon = dutyIcon,
+            badgeCount = state.attentionCount,
+        ),
+        FloatingTabItem(
+            label = stringResource(R.string.tab_routes),
+            icon = routesIcon,
+        ),
+        FloatingTabItem(
+            label = stringResource(R.string.tab_traffic),
+            icon = trafficIcon,
+        ),
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
     ) {
-        // Top header bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = VigilMetrics.PagePadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = when (state.activeTab) {
-                    DutyTab.DUTY -> stringResource(R.string.tab_duty)
-                    DutyTab.ROUTES -> stringResource(R.string.tab_routes)
-                    DutyTab.TRAFFIC -> stringResource(R.string.tab_traffic)
+        Column(modifier = Modifier.fillMaxSize()) {
+            VigilLargeHeader(
+                title = headerTitle,
+                subtitle = headerSubtitle,
+                panelLabel = stringResource(R.string.panel_menu),
+                onOpenPanel = { viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(true)) },
+                badgeText = if (state.isDemo) stringResource(R.string.duty_demo_badge) else null,
+                badgeColor = colors.warn,
+                badgeTint = colors.warnTint,
+                showTerminalButton = !state.showTimeline &&
+                    state.activeTab == DutyTab.DUTY &&
+                    state.homeMode == DutyHomeMode.SINGLE_NODE &&
+                    state.nodes.isNotEmpty(),
+                onTerminalClick = {
+                    Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
                 },
-                style = VigilTextStyles.PageTitle,
-                color = colors.ink,
             )
-            if (state.isDemo) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.duty_demo_badge),
-                    style = VigilTextStyles.MonoSmall,
-                    color = colors.warn,
+
+            if (state.isLoading) {
+                LinearProgressIndicator(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(colors.warnTint)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = colors.accent,
+                    trackColor = colors.line,
                 )
             }
-            Spacer(Modifier.weight(1f))
-            if (!state.showTimeline && state.activeTab == DutyTab.DUTY && state.homeMode == DutyHomeMode.SINGLE_NODE && state.nodes.isNotEmpty()) {
-                Text(
-                    text = "⌘ ${stringResource(R.string.duty_action_terminal)}",
-                    style = VigilTextStyles.Caption,
-                    color = colors.inkMuted,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
-                        .clickable {
-                            Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(
-                text = "◎ ${stringResource(R.string.panel_menu)}",
-                style = VigilTextStyles.Caption,
-                color = colors.ink,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
-                    .clickable { viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(true)) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-        }
 
-        if (state.isLoading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp),
-                color = colors.ink,
-                trackColor = colors.line,
-            )
-        }
-
-        Box(modifier = Modifier.weight(1f)) {
-            val now by produceState(System.currentTimeMillis(), state.isDemo) {
-                if (!state.isDemo) {
-                    while (true) {
-                        value = System.currentTimeMillis()
-                        delay(15_000L)
-                    }
-                }
-            }
-            val stale = !state.isDemo && (state.fromCache ||
-                (state.lastUpdatedMs > 0 && now - state.lastUpdatedMs >= 30_000L))
-            when (state.activeTab) {
-                DutyTab.DUTY -> if (state.showTimeline) {
-                    TimelinePane(state, viewModel::onEvent)
-                } else {
-                    val snapshot = if (stale) state.copy(fromCache = true) else state
-                    Column(Modifier.fillMaxSize()) {
-                        if (stale && state.lastUpdatedMs > 0L) {
-                            QuietBanner(
-                                text = stringResource(
-                                    R.string.duty_offline_banner,
-                                    Formatters.relativeMinutes(state.lastUpdatedMs, now, state.languageTag.startsWith("en")),
-                                ),
-                                accentColor = colors.warn,
-                                tintColor = colors.warnTint,
-                                actionLabel = stringResource(R.string.routes_refresh),
-                                onAction = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                            )
-                        }
+            AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                },
+                label = "duty-tab-switch",
+                modifier = Modifier.weight(1f),
+            ) { tab ->
+                when (tab) {
+                    DutyTab.DUTY -> if (state.showTimeline) {
+                        TimelinePane(
+                            state = state,
+                            onEvent = viewModel::onEvent,
+                            bottomClearance = bottomClearance,
+                        )
+                    } else {
                         PullToRefreshBox(
                             isRefreshing = state.isRefreshing,
                             onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
@@ -213,12 +236,18 @@ fun DutyScreen(
                                 DutySingleNodeView(
                                     state = snapshot,
                                     node = state.nodes.first(),
+                                    bottomClearance = bottomClearance,
+                                    listState = dutyListState,
+                                    nowMs = now,
                                     onEvent = viewModel::onEvent,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
                                 DutyMultiNodeView(
                                     state = snapshot,
+                                    bottomClearance = bottomClearance,
+                                    listState = dutyListState,
+                                    nowMs = now,
                                     onEvent = viewModel::onEvent,
                                     onTerminalHint = {
                                         Toast.makeText(context, terminalProtoMsg, Toast.LENGTH_SHORT).show()
@@ -228,53 +257,57 @@ fun DutyScreen(
                             }
                         }
                     }
-                }
-                DutyTab.ROUTES -> state.panel?.let { panel ->
-                    RoutesPane(
-                        request = RoutesRequest(panel, state.demoScenario, state.nodes.associate { it.uuid to it.name }),
-                        onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
-                        onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                    )
-                }
-                DutyTab.TRAFFIC -> state.panel?.let { panel ->
-                    TrafficPane(
-                        panel, state.nodes, stale,
-                        onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
-                        onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
-                    )
+                    DutyTab.ROUTES -> state.panel?.let { panel ->
+                        RoutesPane(
+                            request = RoutesRequest(panel, state.demoScenario, state.nodes.associate { it.uuid to it.name }),
+                            onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                            onRefreshNodes = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                            bottomClearance = bottomClearance,
+                            pendingJump = state.pendingRouteJump,
+                            onJumpConsumed = { viewModel.onEvent(DutyContract.Event.ConsumeRouteJump) },
+                        )
+                    }
+                    DutyTab.TRAFFIC -> state.panel?.let { panel ->
+                        TrafficPane(
+                            panel = panel,
+                            nodes = state.nodes,
+                            stale = stale,
+                            onOpenNode = { viewModel.onEvent(DutyContract.Event.OpenNode(it)) },
+                            onRefresh = { viewModel.onEvent(DutyContract.Event.Refresh) },
+                            bottomClearance = bottomClearance,
+                            demoScenario = state.demoScenario,
+                        )
+                    }
                 }
             }
         }
 
-        // Bottom 3-tab bar: [值班] [线路] [流量]
-        HairlineDivider()
-        Row(
+        // Solid page-bg scrim under the floating pill bar (zero glass/blur) so scrolled rows fade cleanly instead of hard-slicing at the pill border.
+        Box(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(colors.surface)
-                .heightIn(min = 56.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TabItem(
-                label = stringResource(R.string.tab_duty),
-                selected = state.activeTab == DutyTab.DUTY,
-                onClick = { viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.DUTY)) },
-                modifier = Modifier.weight(1f),
-            )
-            TabItem(
-                label = stringResource(R.string.tab_routes),
-                selected = state.activeTab == DutyTab.ROUTES,
-                onClick = { viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.ROUTES)) },
-                modifier = Modifier.weight(1f),
-            )
-            TabItem(
-                label = stringResource(R.string.tab_traffic),
-                selected = state.activeTab == DutyTab.TRAFFIC,
-                onClick = { viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.TRAFFIC)) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+                .height(bottomClearance + 12.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.28f to colors.bg,
+                        1f to colors.bg,
+                    )
+                ),
+        )
+
+        FloatingPillTabBar(
+            items = tabItems,
+            selectedIndex = state.activeTab.ordinal,
+            onSelect = { idx ->
+                viewModel.onEvent(DutyContract.Event.TabSelected(DutyTab.entries[idx]))
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .testTag("floating-tab-bar")
+                .onSizeChanged { bottomBarHeightPx = it.height },
+        )
     }
 
     if (state.showPanelSheet) {
@@ -282,29 +315,6 @@ fun DutyScreen(
             state = state,
             onEvent = viewModel::onEvent,
             onDismiss = { viewModel.onEvent(DutyContract.Event.SetPanelSheetVisible(false)) },
-        )
-    }
-}
-
-@Composable
-private fun TabItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = VigilThemeTokens.colors
-    Row(
-        modifier = modifier
-            .heightIn(min = VigilMetrics.TouchMin)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (selected) "◉ $label" else "○ $label",
-            style = if (selected) VigilTextStyles.BodyStrong else VigilTextStyles.Body,
-            color = if (selected) colors.ink else colors.inkMuted,
         )
     }
 }

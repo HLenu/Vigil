@@ -1,12 +1,15 @@
 package dev.vigil.komari.domain.model
 
 import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.sin
 
 enum class DemoScenario(val labelZh: String, val labelEn: String) {
     MULTI_ANOMALY("多机 · 有异常", "Multi · Issues"),
     MULTI_HEALTHY("多机 · 全部正常", "Multi · Healthy"),
     SINGLE_NODE("单机仪表", "Single Node"),
+    MULTI_STALE("多机 · 数据陈旧", "Multi · Stale"),
 }
 
 /**
@@ -47,14 +50,27 @@ object DemoFixtures {
         return when (scenario) {
             DemoScenario.SINGLE_NODE -> listOf(all.first { it.uuid == "tokyo-b1" })
             DemoScenario.MULTI_ANOMALY -> all
-            DemoScenario.MULTI_HEALTHY -> all.map { node ->
+            DemoScenario.MULTI_HEALTHY, DemoScenario.MULTI_STALE -> all.map { node ->
+                val healthyAgeMin = if (scenario == DemoScenario.MULTI_STALE) 42L else 0L
+                val updatedIso = Instant.ofEpochMilli(nowMs - healthyAgeMin * 60_000L).toString()
                 when (node.uuid) {
-                    "tokyo-a2" -> node.copy(isOnline = true, cpuUsage = 14.0, memUsed = (0.85 * GB).toLong(), uptime = 41 * 86400L)
-                    "hk-cn2" -> node.copy(
-                        latestPings = node.latestPings.map { it.copy(loss = 0.0, latest = 36.0, avg = 37.5) }
+                    "tokyo-a2" -> node.copy(
+                        isOnline = true,
+                        cpuUsage = 14.0,
+                        memUsed = (0.85 * GB).toLong(),
+                        uptime = 41 * 86400L,
+                        updatedAt = updatedIso,
                     )
-                    "la-free" -> node.copy(netTotalUp = 180L * GB, netTotalDown = 320L * GB)
-                    else -> node
+                    "hk-cn2" -> node.copy(
+                        latestPings = node.latestPings.map { it.copy(loss = 0.0, latest = 36.0, avg = 37.5) },
+                        updatedAt = updatedIso,
+                    )
+                    "la-free" -> node.copy(
+                        netTotalUp = 180L * GB,
+                        netTotalDown = 320L * GB,
+                        updatedAt = updatedIso,
+                    )
+                    else -> node.copy(updatedAt = updatedIso)
                 }
             }
         }
@@ -62,7 +78,7 @@ object DemoFixtures {
 
     fun eventsFor(scenario: DemoScenario, nowMs: Long = System.currentTimeMillis()): List<DerivedEvent> =
         when (scenario) {
-            DemoScenario.MULTI_HEALTHY -> emptyList()
+            DemoScenario.MULTI_HEALTHY, DemoScenario.MULTI_STALE -> emptyList()
             DemoScenario.SINGLE_NODE -> listOf(
                 DerivedEvent(
                     id = "demo-e-s1",
@@ -144,7 +160,17 @@ object DemoFixtures {
             else -> 48
         }
         val stepMs = (hours * 3_600_000L) / count
-        val seed = nodeUuid.hashCode().and(0xFF)
+        val seed = abs(nodeUuid.hashCode()).and(0xFF)
+        val scale = when (nodeUuid) {
+            "hk-cn2" -> 1.45
+            "tokyo-b1" -> 1.05
+            "sjc-01" -> 0.85
+            "la-free" -> 0.45
+            "sgp-01" -> 0.35
+            "fra-01" -> 0.25
+            "osaka-02" -> 0.14
+            else -> 0.5
+        }
         val result = ArrayList<LoadRecord>(count)
         for (i in 0 until count) {
             // Intentional gap to showcase diagonal hatch "缺测" without interpolation
@@ -152,12 +178,13 @@ object DemoFixtures {
             if (hours >= 24 && nodeUuid == "hk-cn2" && i in 30..31) continue
             val ts = nowMs - (count - 1 - i) * stepMs
             val wave = sin((i + seed) * 0.42)
+            val wave2 = sin((i + seed) * 0.19 + 1.1)
             val spike = if (i in (count - 12)..(count - 9) && nodeUuid == "hk-cn2") 58.0 else 0.0
             val cpu = (14.0 + wave * 9.0 + spike).coerceIn(2.0, 99.0)
             val ramPct = (48.0 + sin((i + seed) * 0.18) * 6.0).coerceIn(15.0, 95.0)
             val diskPct = (44.0 + i * 0.04).coerceIn(10.0, 92.0)
-            val netIn = ((1.2 + (wave + 1.0) * 1.6) * 1024 * 1024).toLong()
-            val netOut = ((0.3 + (wave + 1.0) * 0.45) * 1024 * 1024).toLong()
+            val netIn = (((1.2 + (wave + 1.0) * 1.35 + (wave2 + 1.0) * 0.55) * scale) * 1024 * 1024).toLong()
+            val netOut = (((0.38 + (wave + 1.0) * 0.42 + (wave2 + 1.0) * 0.18) * scale) * 1024 * 1024).toLong()
             result += LoadRecord(
                 time = Instant.ofEpochMilli(ts).toString(),
                 cpu = cpu,
@@ -181,11 +208,49 @@ object DemoFixtures {
         hours: Int,
         nowMs: Long = System.currentTimeMillis(),
         scenario: DemoScenario = DemoScenario.MULTI_ANOMALY,
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): Pair<List<PingTask>, List<PingRecord>> {
         val isDegraded = nodeUuid == "hk-cn2" && scenario == DemoScenario.MULTI_ANOMALY
+        val nodeBias = when (nodeUuid) {
+            "tokyo-b1" -> 0.0
+            "tokyo-a2" -> 2.0
+            "osaka-02" -> 5.5
+            "hk-cn2" -> 6.0
+            "sgp-01" -> 22.0
+            "sjc-01" -> 112.0
+            "la-free" -> 128.0
+            "fra-01" -> 164.0
+            else -> abs(nodeUuid.hashCode() % 18).toDouble()
+        }
+        val ctBase = 38.0 + nodeBias
+        val cuBase = 52.0 + nodeBias * 0.92
         val tasks = listOf(
-            PingTask(id = 1, name = "CT-上海", interval = 60, latest = if (isDegraded) 132.0 else 38.0, min = 31.0, max = if (isDegraded) 218.0 else 68.0, avg = if (isDegraded) 64.0 else 41.0, loss = if (isDegraded) 18.0 else 0.4, p50 = if (isDegraded) 44.0 else 38.0, p99 = if (isDegraded) 168.0 else 61.0, type = "ICMP"),
-            PingTask(id = 2, name = "CU-北京", interval = 60, latest = 52.0, min = 46.0, max = 79.0, avg = 53.2, loss = 0.0, p50 = 52.0, p99 = 70.0, type = "ICMP"),
+            PingTask(
+                id = 1,
+                name = "CT-上海",
+                interval = 60,
+                latest = if (isDegraded) 132.0 else ctBase,
+                min = (ctBase - 7.0).coerceAtLeast(12.0),
+                max = if (isDegraded) 218.0 else ctBase + 26.0,
+                avg = if (isDegraded) 64.0 else ctBase + 3.0,
+                loss = if (isDegraded) 18.0 else 0.4,
+                p50 = ctBase,
+                p99 = if (isDegraded) 168.0 else ctBase + 21.0,
+                type = "ICMP",
+            ),
+            PingTask(
+                id = 2,
+                name = "CU-北京",
+                interval = 60,
+                latest = cuBase,
+                min = (cuBase - 6.0).coerceAtLeast(18.0),
+                max = cuBase + 24.0,
+                avg = cuBase + 1.5,
+                loss = 0.0,
+                p50 = cuBase,
+                p99 = cuBase + 18.0,
+                type = "ICMP",
+            ),
         )
         val count = (hours * 4).coerceIn(24, 96)
         val stepMs = (hours * 3_600_000L) / count
@@ -193,11 +258,21 @@ object DemoFixtures {
         for (task in tasks) {
             for (i in 0 until count) {
                 val ts = nowMs - (count - i) * stepMs + stepMs / 2
-                // Leave a clean missing hour for hatch demonstration
+                // Leave a clean 1-hour missing bucket for hatch demonstration (aligned via + stepMs / 2)
                 if (task.id == 1 && i in (count / 3)..(count / 3 + 3)) continue
-                val lossHit = isDegraded && task.id == 1 && i > count - 16 && i % 3 == 0
-                val spike = if (isDegraded && task.id == 1 && i > count - 16) 72.0 else 0.0
-                val msVal = if (lossHit) -1.0 else (task.p50 + sin(i * 0.55 + task.id) * 8.0 + spike).coerceAtLeast(18.0)
+                val hourOfDay = Instant.ofEpochMilli(ts).atZone(zoneId).hour
+                val inEveningPeak = hourOfDay in 20..22
+                val peakLossHit = isDegraded && task.id == 1 && inEveningPeak && i % 3 == 0
+                val recentLossHit = isDegraded && task.id == 1 && i > count - 12 && i % 4 == 0
+                val lossHit = peakLossHit || recentLossHit
+                val peakSpike = when {
+                    isDegraded && task.id == 1 && inEveningPeak -> 86.0 + (i % 5) * 9.0
+                    isDegraded && task.id == 1 && i > count - 12 -> 54.0
+                    inEveningPeak && task.id == 1 -> 5.0
+                    else -> 0.0
+                }
+                val jitter = sin(i * 0.55 + task.id + abs(nodeUuid.hashCode() % 7)) * 7.5
+                val msVal = if (lossHit) -1.0 else (task.p50 + jitter + peakSpike).coerceAtLeast(18.0)
                 records += PingRecord(
                     taskId = task.id,
                     taskName = task.name,

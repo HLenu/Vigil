@@ -49,6 +49,7 @@ object DutyContract {
         val showArchiveBanner: Boolean = false,
         val showTimeline: Boolean = false,
         val showPanelSheet: Boolean = false,
+        val pendingRouteJump: Pair<String?, String?>? = null,
         val preferences: UserPreferences = UserPreferences(),
         val themeMode: ThemeMode = ThemeMode.SYSTEM,
         val languageTag: String = "zh",
@@ -71,6 +72,8 @@ object DutyContract {
 
     sealed interface Event : UiEvent {
         data class TabSelected(val tab: DutyTab) : Event
+        data class OpenRouteFromSummary(val taskName: String?, val nodeUuid: String?) : Event
+        data object ConsumeRouteJump : Event
         data object Refresh : Event
         data class SearchChanged(val query: String) : Event
         data class ToggleGroup(val group: String) : Event

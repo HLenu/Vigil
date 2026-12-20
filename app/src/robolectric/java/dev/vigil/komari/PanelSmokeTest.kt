@@ -33,6 +33,12 @@ class PanelSmokeTest {
         return matches.onFirst()
     }
 
+    private fun findExact(label: String): SemanticsNodeInteraction {
+        val matches = compose.onAllNodesWithText(label, substring = false)
+        compose.waitUntil(15_000L) { matches.fetchSemanticsNodes().isNotEmpty() }
+        return matches.onFirst()
+    }
+
     @Test fun switchesSharedUuidsAndCanCancelRemoval() {
         val dao = GlobalContext.get().get<VigilDatabase>().panelDao()
         loadKoinModules(module { single<NodeRepository> { TestNodes } })
@@ -50,12 +56,12 @@ class PanelSmokeTest {
             compose.waitUntil(10_000L) { TestNodes.active == 0 }
             it.moveToState(Lifecycle.State.RESUMED)
             compose.waitUntil(10_000L) { TestNodes.active == 1 && TestNodes.starts > previousStarts }
-            find("◎ 面板").performClick()
+            findExact("面板").performClick()
             find("查看全部面板").performScrollTo().performClick()
             find("Panel B  ›").performScrollTo().performClick()
             find("test-node-2").assertExists()
             assertEquals(2L, runBlocking(Dispatchers.IO) { dao.getActive()?.id })
-            find("◎ 面板").performClick()
+            findExact("面板").performClick()
             find("移除此面板").performScrollTo().performClick()
             find("取消").performClick()
             assertEquals(2L, runBlocking(Dispatchers.IO) { dao.getActive()?.id })

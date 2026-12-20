@@ -24,14 +24,20 @@ class DemoSmokeTest {
         return matches.onFirst()
     }
 
+    private fun findExact(label: String): SemanticsNodeInteraction {
+        val matches = compose.onAllNodesWithText(label, substring = false)
+        compose.waitUntil(15_000L) { matches.fetchSemanticsNodes().isNotEmpty() }
+        return matches.onFirst()
+    }
+
     @Test fun openRoutesInspectEvidenceAndCheckTraffic() {
         find("先用演示数据体验").performClick()
-        find("线路").performClick()
-        find("晚高峰报告").performClick()
+        findExact("线路").performClick()
+        find("晚高峰报告").performScrollTo().performClick()
         find("时段覆盖").assertExists()
         find("分享 PNG").performScrollTo().assertIsDisplayed()
         find("返回线路").performClick()
-        find("流量").performClick()
+        findExact("流量").performClick()
         find("按预计占比排序").assertExists()
         find("续费与成本").performClick()
         find("月均成本估算").assertIsDisplayed()

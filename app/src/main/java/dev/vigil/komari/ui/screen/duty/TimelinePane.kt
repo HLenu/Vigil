@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vigil.komari.R
@@ -46,6 +47,7 @@ internal fun TimelineLink(onEvent: (DutyContract.Event) -> Unit) {
 internal fun TimelinePane(
     state: DutyContract.State,
     onEvent: (DutyContract.Event) -> Unit,
+    bottomClearance: Dp = 96.dp,
     repository: LocalDutyRepository = koinInject(),
     archive: ArchiveDao = koinInject(),
 ) {
@@ -86,7 +88,10 @@ internal fun TimelinePane(
             FilterMenu(Modifier.weight(1f), stringResource(R.string.timeline_types), types, kind) { kind = it }
         }
         SectionHeader(stringResource(R.string.timeline_incidents, groups.size))
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = bottomClearance),
+        ) {
             if (groups.isEmpty()) item {
                 Text(stringResource(R.string.timeline_empty), color = colors.inkMuted, style = VigilTextStyles.Body)
             }

@@ -15,8 +15,8 @@ android {
         applicationId = "dev.vigil.komari"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = 3
+        versionName = "0.2.0-integrated"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -48,6 +48,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = runUiTests
         unitTests.isReturnDefaultValues = true
+        if (runUiTests) {
+            unitTests.all {
+                it.systemProperties["robolectric.pixelCopyRenderMode"] = "hardware"
+                if (project.hasProperty("screenshot")) {
+                    it.systemProperties["roborazzi.test.record"] = "true"
+                }
+            }
+        }
     }
 }
 
@@ -95,7 +103,9 @@ dependencies {
     implementation(libs.datastore.preferences)
 
     if (runUiTests) {
-        testImplementation("org.robolectric:robolectric:4.16.1")
+        testImplementation("org.robolectric:robolectric:4.18.1")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.82.0")
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.compose.ui.test.junit4)
         testImplementation(libs.androidx.junit)

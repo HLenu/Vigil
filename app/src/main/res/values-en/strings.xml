@@ -251,4 +251,18 @@
     <string name="ledger_expired">Expired %1$s</string>
     <string name="ledger_expires">Expires %1$s</string>
     <string name="address_hide">Tap to hide</string>
+    <string name="routes_peak_title">Evening peak (20:00–23:00)</string>
+    <string name="routes_peak_missing">No 20:00–23:00 samples in window (gap)</string>
+    <string name="routes_direction_note">Komari measures node → target, not phone → node latency</string>
+    <string name="routes_all_nodes">All nodes</string>
+    <string name="routes_compare_hint">Shared scale · same window</string>
+    <string name="traffic_cycle_title">Billing cycle</string>
+    <string name="traffic_live_title">Live throughput</string>
+    <string name="traffic_cycle_chart_title">Daily cycle curve</string>
+    <string name="traffic_nodes_title">Node breakdown</string>
+    <string name="traffic_reset_unknown">Unset</string>
+    <string name="traffic_quota_unknown">No quota</string>
+    <string name="traffic_no_rate_fallback">No live rate series yet — showing daily cycle curve</string>
+    <string name="traffic_no_series">No series data available</string>
+    <string name="duty_retry">Retry</string>
 </resources>

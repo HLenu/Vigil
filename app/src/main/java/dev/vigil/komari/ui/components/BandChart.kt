@@ -40,7 +40,7 @@ fun BandChart(
     sharedMaxMs: Double? = null,
 ) {
     val colors = VigilThemeTokens.colors
-    val strokeColor = lineColor ?: colors.ink
+    val strokeColor = lineColor ?: colors.accent
     val envelopeColor = bandColor ?: colors.bandFill
 
     Canvas(modifier = modifier.height(height)) {
@@ -51,7 +51,7 @@ fun BandChart(
         val topPad = 6.dp.toPx()
         val plotHeight = (axisBottom - topPad).coerceAtLeast(1f)
         val validMax = points.mapNotNull { it.p90 ?: it.p50 }.maxOrNull()?.takeIf { it > 0 } ?: 100.0
-        val yMax = sharedMaxMs ?: (validMax * 1.15).coerceAtLeast(10.0)
+        val yMax = (sharedMaxMs?.takeIf { it > 0.0 } ?: (validMax * 1.15)).coerceAtLeast(10.0)
         val stepX = if (count > 1) size.width / (count - 1).toFloat() else size.width
 
         // Subtle horizontal baseline and mid grid

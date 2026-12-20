@@ -10,20 +10,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,10 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.vigil.komari.ui.theme.VigilMetrics
 import dev.vigil.komari.ui.theme.VigilTextStyles
 import dev.vigil.komari.ui.theme.VigilThemeTokens
@@ -147,8 +162,8 @@ fun QuietPrimaryButton(
         modifier = modifier.heightIn(min = VigilMetrics.TouchMin),
         shape = RoundedCornerShape(VigilMetrics.CornerRadius),
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.ink,
-            contentColor = colors.bg,
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
             disabledContainerColor = colors.line,
             disabledContentColor = colors.inkMuted,
         ),
@@ -200,43 +215,287 @@ fun QuietOutlinedButton(
 }
 
 @Composable
+fun VigilSurfaceCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    backgroundColor: Color? = null,
+    cornerRadius: Dp = VigilMetrics.CornerRadius,
+    accentBorder: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = VigilThemeTokens.colors
+    val shape = RoundedCornerShape(cornerRadius)
+    val resolvedBorder = when {
+        accentBorder != null -> BorderStroke(VigilMetrics.Hairline, accentBorder)
+        colors.isOled -> BorderStroke(0.6.dp, colors.line)
+        else -> null
+    }
+    val clickMod = if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier
+    Surface(
+        modifier = modifier.fillMaxWidth().then(clickMod),
+        shape = shape,
+        color = backgroundColor ?: colors.surface,
+        border = resolvedBorder,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.padding(contentPadding), content = content)
+    }
+}
+
+@Composable
+fun VigilLargeHeader(
+    title: String,
+    subtitle: String,
+    panelLabel: String,
+    onOpenPanel: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    badgeColor: Color? = null,
+    badgeTint: Color? = null,
+    showTerminalButton: Boolean = false,
+    onTerminalClick: (() -> Unit)? = null,
+) {
+    val colors = VigilThemeTokens.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = VigilMetrics.PagePadding)
+            .padding(top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = VigilTextStyles.LargeTitle,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Text(
+                        text = badgeText,
+                        style = VigilTextStyles.MonoSmall.copy(fontWeight = FontWeight.Medium),
+                        color = badgeColor ?: colors.warn,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(badgeTint ?: colors.warnTint)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = VigilTextStyles.Caption,
+                    color = colors.inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
+            if (showTerminalButton && onTerminalClick != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceRaised)
+                        .clickable(onClick = onTerminalClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Terminal,
+                        contentDescription = "Terminal",
+                        tint = colors.inkMuted,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceRaised)
+                    .clickable(onClick = onOpenPanel)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = panelLabel,
+                    style = VigilTextStyles.Caption.copy(fontWeight = FontWeight.Medium),
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+data class FloatingTabItem(
+    val label: String,
+    val icon: ImageVector,
+    val badgeCount: Int = 0,
+)
+
+@Composable
+fun FloatingPillTabBar(
+    items: List<FloatingTabItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VigilThemeTokens.colors
+    val shape = RoundedCornerShape(VigilMetrics.FloatingBarRadius)
+    Surface(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .widthIn(max = 420.dp)
+            .fillMaxWidth(),
+        shape = shape,
+        color = colors.surfaceRaised,
+        border = BorderStroke(VigilMetrics.Hairline, colors.line),
+        shadowElevation = if (colors.isOled) 0.dp else 4.dp,
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEachIndexed { idx, item ->
+                val selected = idx == selectedIndex
+                val pillColor = if (selected) colors.accentTint else Color.Transparent
+                val fg = if (selected) colors.accent else colors.inkMuted
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = VigilMetrics.TouchMin)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(pillColor)
+                        .clickable(role = Role.Tab) { onSelect(idx) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = fg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = item.label,
+                            style = VigilTextStyles.Caption.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                            ),
+                            color = fg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.crit),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun defaultTabIcons(): Triple<ImageVector, ImageVector, ImageVector> =
+    Triple(Icons.Rounded.GridView, Icons.AutoMirrored.Rounded.AltRoute, Icons.Rounded.SwapVert)
+
+@Composable
 fun QuietChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingDotColor: Color? = null,
 ) {
     val colors = VigilThemeTokens.colors
     val bg = when {
         !enabled -> Color.Transparent
-        selected -> colors.ink
-        else -> Color.Transparent
+        selected -> colors.accentTint
+        else -> colors.surfaceRaised
     }
     val fg = when {
-        !enabled -> colors.inkMuted.copy(alpha = 0.6f)
-        selected -> colors.bg
+        !enabled -> colors.inkMuted.copy(alpha = 0.55f)
+        selected -> colors.accent
         else -> colors.inkMuted
     }
-    val borderColor = if (selected) colors.ink else colors.line
+    val border = if (selected && enabled) {
+        BorderStroke(VigilMetrics.Hairline, colors.accent.copy(alpha = 0.45f))
+    } else if (colors.isOled) {
+        BorderStroke(0.5.dp, colors.line)
+    } else {
+        null
+    }
     Surface(
         modifier = modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(VigilMetrics.CornerRadius))
+            .heightIn(min = 34.dp)
+            .clip(RoundedCornerShape(VigilMetrics.ChipRadius))
             .clickable(enabled = enabled, role = Role.Tab, onClick = onClick),
-        shape = RoundedCornerShape(VigilMetrics.CornerRadius),
+        shape = RoundedCornerShape(VigilMetrics.ChipRadius),
         color = bg,
-        border = BorderStroke(VigilMetrics.Hairline, borderColor),
+        border = border,
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor),
+                )
+            }
             Text(
                 text = label,
-                style = VigilTextStyles.Caption,
+                style = VigilTextStyles.Caption.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
                 color = fg,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

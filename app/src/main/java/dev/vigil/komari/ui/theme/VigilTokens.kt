@@ -19,12 +19,18 @@ enum class ThemeMode(val key: String) {
 @Immutable
 data class VigilColors(
     val isDark: Boolean,
+    val isOled: Boolean,
     val bg: Color,
     val surface: Color,
     val surfaceRaised: Color,
     val ink: Color,
     val inkMuted: Color,
     val line: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentTint: Color,
+    val downlink: Color,
+    val uplink: Color,
     val warn: Color,
     val warnTint: Color,
     val crit: Color,
@@ -38,58 +44,73 @@ data class VigilColors(
 
 val LightVigilColors = VigilColors(
     isDark = false,
-    bg = Color(0xFFF6F5F2),
+    isOled = false,
+    bg = Color(0xFFF3F5F7),
     surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFEFEDE8),
-    ink = Color(0xFF1C1D1F),
-    inkMuted = Color(0xFF6B6E73),
-    line = Color(0xFFE3E1DC),
-    warn = Color(0xFFC27C00),
-    warnTint = Color(0x1AC27C00),
-    crit = Color(0xFFC8381F),
-    critTint = Color(0x16C8381F),
-    recovered = Color(0xFF3B5BDB),
-    recoveredTint = Color(0x163B5BDB),
-    normalBar = Color(0xFFC8C5BC),
-    noDataHatch = Color(0xFFD5D2CB),
-    bandFill = Color(0x221C1D1F),
+    surfaceRaised = Color(0xFFE7ECF1),
+    ink = Color(0xFF14181D),
+    inkMuted = Color(0xFF5E6875),
+    line = Color(0xFFDCE2E8),
+    accent = Color(0xFF0284C7),
+    onAccent = Color(0xFFFFFFFF),
+    accentTint = Color(0x180284C7),
+    downlink = Color(0xFF0D9488),
+    uplink = Color(0xFF2563EB),
+    warn = Color(0xFFB46900),
+    warnTint = Color(0x18B46900),
+    crit = Color(0xFFC63228),
+    critTint = Color(0x14C63228),
+    recovered = Color(0xFF2563EB),
+    recoveredTint = Color(0x162563EB),
+    normalBar = Color(0xFFB8C2CE),
+    noDataHatch = Color(0xFFCDD5DF),
+    bandFill = Color(0x200284C7),
 )
 
 val DarkVigilColors = VigilColors(
     isDark = true,
-    bg = Color(0xFF121315),
-    surface = Color(0xFF1A1C1F),
-    surfaceRaised = Color(0xFF22252A),
-    ink = Color(0xFFE8E6E1),
-    inkMuted = Color(0xFF8E9196),
-    line = Color(0xFF2A2D31),
-    warn = Color(0xFFE0A030),
-    warnTint = Color(0x20E0A030),
-    crit = Color(0xFFF0583F),
-    critTint = Color(0x20F0583F),
-    recovered = Color(0xFF7A94F5),
-    recoveredTint = Color(0x207A94F5),
-    normalBar = Color(0xFF3F434A),
-    noDataHatch = Color(0xFF2D3136),
-    bandFill = Color(0x2CE8E6E1),
+    isOled = false,
+    bg = Color(0xFF0E1114),
+    surface = Color(0xFF161B20),
+    surfaceRaised = Color(0xFF1E242B),
+    ink = Color(0xFFECEFF4),
+    inkMuted = Color(0xFF8C96A3),
+    line = Color(0xFF242B33),
+    accent = Color(0xFF38BDF8),
+    onAccent = Color(0xFF051824),
+    accentTint = Color(0x1F38BDF8),
+    downlink = Color(0xFF2DD4BF),
+    uplink = Color(0xFF60A5FA),
+    warn = Color(0xFFE5A536),
+    warnTint = Color(0x20E5A536),
+    crit = Color(0xFFF0544F),
+    critTint = Color(0x1FF0544F),
+    recovered = Color(0xFF60A5FA),
+    recoveredTint = Color(0x2060A5FA),
+    normalBar = Color(0xFF333B46),
+    noDataHatch = Color(0xFF2A313A),
+    bandFill = Color(0x2438BDF8),
 )
 
 val OledVigilColors = DarkVigilColors.copy(
+    isOled = true,
     bg = Color(0xFF000000),
-    surface = Color(0xFF0A0B0D),
-    surfaceRaised = Color(0xFF141619),
-    line = Color(0xFF1F2226),
-    normalBar = Color(0xFF34383F),
-    noDataHatch = Color(0xFF24272B),
+    surface = Color(0xFF0B0E11),
+    surfaceRaised = Color(0xFF14191F),
+    line = Color(0xFF1D232B),
+    normalBar = Color(0xFF2C333D),
+    noDataHatch = Color(0xFF232931),
 )
 
 object VigilMetrics {
-    val CornerRadius = 6.dp
+    val CornerRadius = 10.dp
+    val ChipRadius = 8.dp
+    val FloatingBarRadius = 26.dp
     val TouchMin = 48.dp
     val RowCompact = 56.dp
-    val RowExpanded = 72.dp
+    val RowExpanded = 68.dp
     val Hairline = 1.dp
     val PagePadding = 16.dp
 }
 
-val LocalVigilColors = staticCompositionLocalOf { LightVigilColors }
+val LocalVigilColors = staticCompositionLocalOf { DarkVigilColors }

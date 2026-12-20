@@ -18,12 +18,34 @@ val JetBrainsMono = FontFamily(
 val BodyFont = FontFamily.SansSerif
 
 object VigilTextStyles {
+    val LargeTitle = TextStyle(
+        fontFamily = BodyFont,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp,
+    )
     val StatusHeadline = TextStyle(
         fontFamily = BodyFont,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
+    )
+    val MetricHero = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum",
+    )
+    val MetricTitle = TextStyle(
+        fontFamily = JetBrainsMono,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
     )
     val PageTitle = TextStyle(
         fontFamily = BodyFont,

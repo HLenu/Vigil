@@ -23,6 +23,7 @@ import dev.vigil.komari.ui.theme.VigilThemeTokens
 fun LockScreen(gate: ScreenGate, unlock: () -> Unit) {
     val colors = VigilThemeTokens.colors
     val context = LocalContext.current
+    val lockUnavailableMsg = stringResource(R.string.lock_unavailable)
     Column(Modifier.fillMaxSize().background(colors.bg).safeDrawingPadding().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("Vigil", color = colors.ink, style = VigilTextStyles.StatusHeadline)
@@ -37,7 +38,7 @@ fun LockScreen(gate: ScreenGate, unlock: () -> Unit) {
             QuietOutlinedButton(stringResource(R.string.lock_settings), {
                 val settings = Intent(Settings.ACTION_SECURITY_SETTINGS)
                 try { context.startActivity(settings) } catch (_: android.content.ActivityNotFoundException) {
-                    gate.cancel(context.getString(R.string.lock_unavailable))
+                    gate.cancel(lockUnavailableMsg)
                 }
             })
         }
